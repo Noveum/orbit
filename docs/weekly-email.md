@@ -1,8 +1,8 @@
 # Orbit email
 
-[Open the HTML preview gallery](./assets/email-previews.html) to browse sample messages in light and dark. The gallery includes the three transactional emails (sign-in code, password reset and workspace invitation), all 25 event types sent by the notification worker, and busy and quiet weekly reports. The additional templates are exported by the email package for invitation acceptance, assignment, mention, comment and activity digests. The live worker renders these events from their stored notification title and body.
+<a href="./email-previews.html" target="_blank">Open the HTML preview gallery</a> to browse sample messages in light and dark. The gallery includes the three transactional emails (sign-in code, password reset and workspace invitation), all 25 event types sent by the notification worker, and busy and quiet weekly reports. The additional templates are exported by the email package for invitation acceptance, assignment, mention, comment and activity digests. The live worker renders these events from their stored notification title and body.
 
-Run `bun scripts/email-previews.ts` to generate the gallery and individual HTML files under `extras/email-previews`. Open `index.html` locally. Copy it to `docs/assets/email-previews.html` when updating the checked-in gallery.
+Run `bun scripts/email-previews.ts` to generate the gallery and individual HTML files under `extras/email-previews`. Open `index.html` locally. Copy it to `docs/public/email-previews.html` when updating the checked-in gallery.
 
 ## Weekly report
 

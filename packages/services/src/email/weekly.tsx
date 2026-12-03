@@ -227,7 +227,13 @@ export async function weeklyEmail(report: WeeklyReport): Promise<EmailContent> {
         >
           <Item row={row} />
           <Text className="muted" style={{ ...mutedStyle, margin: '5px 0' }}>
-            {row.done} of {row.scope} issues complete · {row.overdue} overdue
+            {row.done} of {row.scope} issues complete ·{' '}
+            <span
+              className={row.overdue ? 'danger' : 'muted'}
+              style={{ color: row.overdue ? palette.danger : palette.muted }}
+            >
+              {row.overdue} overdue
+            </span>
           </Text>
           <Meter value={row.done} max={row.scope} />
         </Section>

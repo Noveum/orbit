@@ -124,7 +124,12 @@ export async function buildWeeklyReport(
         visibleProjectFilter(principal),
       ),
     )
-    .orderBy(asc(project.targetDate), asc(project.name), asc(project.id))
+    .orderBy(
+      sql`case when ${project.status} in ('completed','canceled') then 1 else 0 end`,
+      asc(project.targetDate),
+      asc(project.name),
+      asc(project.id),
+    )
     .limit(limit);
   const [burn, projectRows, overdue, upcoming, other] = await Promise.all([
     daily,

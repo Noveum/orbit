@@ -246,6 +246,7 @@ describe('GET /api/cron/notifications', () => {
     expect(deliverPendingSlackDms).not.toHaveBeenCalled();
     expect(deliverPendingSlackChannels).not.toHaveBeenCalled();
     expect(deliverPendingNotificationEmails).not.toHaveBeenCalled();
+    expect(deliverWeeklyReports).not.toHaveBeenCalled();
     expect(reconcilePendingGithubWork).toHaveBeenCalledTimes(1);
     expect(wakeDueNotificationConversations).toHaveBeenCalledTimes(1);
   });

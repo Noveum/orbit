@@ -48,6 +48,7 @@ it('delivers one scoped Monday report with local-day burn, projects and distinct
     .update(schema.issue)
     .set({
       estimate: 5,
+      assigneeId: recipient.user.id,
       stateId: stateNamed(workspace, 'Done').id,
       completedAt: new Date('2026-11-22T21:00:00Z'),
     })
@@ -69,7 +70,9 @@ it('delivers one scoped Monday report with local-day burn, projects and distinct
   const [message] = sent;
   expect(message?.to).toBe(recipient.user.email);
   expect(message?.text).toContain('5 points completed');
-  expect(message?.text).toContain('1 of 4 issues complete');
+  expect(message?.html).toContain('Your contribution was');
+  expect(message?.text).toMatch(/contribution was\s+5 points/);
+  expect(message?.text).toMatch(/1 of 4 issues complete\s*·\s*1 overdue/);
   expect(message?.text).toContain('Late handoff');
   expect(message?.text).toContain('Monday review');
   expect(message?.text).toContain('Write release notes');
@@ -106,6 +109,10 @@ it('defers to quiet hours, retries a failed send and skips unverified addresses'
     delivered: 0,
     failed: 1,
   });
+  await db
+    .update(schema.emailDelivery)
+    .set({ createdAt: new Date('2026-11-30T10:00Z') })
+    .where(eq(schema.emailDelivery.template, 'weekly-report'));
   expect(await deliverWeeklyReports(new Date('2026-11-30T10:15Z'), transport)).toEqual({
     delivered: 1,
     failed: 0,

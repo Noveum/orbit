@@ -14,6 +14,9 @@ import type { ReactNode } from 'react';
 
 export const palette = {
   accent: '#4d57bd',
+  success: '#12724c',
+  warning: '#96570c',
+  danger: '#ba3237',
   accentSoft: '#e6e8fa',
   text: '#1c1f27',
   muted: '#4b5060',
@@ -25,6 +28,9 @@ export const palette = {
 
 const dark = {
   accent: '#7b83eb',
+  success: '#4cb782',
+  warning: '#f2c94c',
+  danger: '#ea5a5f',
   accentSoft: '#1e2140',
   text: '#e4e4e6',
   muted: '#8a8f98',
@@ -42,6 +48,9 @@ const theme = `
   .muted { color: ${dark.muted} !important; }
   .rule { border-color: ${dark.border} !important; }
   .tint { background-color: ${dark.accentSoft} !important; }
+  .success {color:${dark.success} !important;}
+  .warning {color:${dark.warning} !important;}
+  .danger {color:${dark.danger} !important;}
   .link { color: ${dark.accent} !important; }
   .fill { background-color: ${dark.accent} !important; color: ${dark.contrast} !important; }
 }
@@ -76,12 +85,14 @@ export function Layout({
   preview,
   heading,
   category,
+  tone = 'muted',
   children,
   footer,
 }: {
   readonly preview: string;
   readonly heading: string;
   readonly category: string;
+  readonly tone?: 'muted' | 'warning' | 'success' | 'danger';
   readonly children: ReactNode;
   readonly footer?: ReactNode;
 }) {
@@ -130,8 +141,15 @@ export function Layout({
                 ◉{' '}
               </span>
               Orbit
-              <span className="muted" style={{ ...mutedStyle, fontWeight: 400, letterSpacing: 0 }}>
-                　/　{category}
+              <span className="muted" style={{ ...mutedStyle, padding: '0 8px' }}>
+                {' '}
+                /{' '}
+              </span>
+              <span
+                className={tone}
+                style={{ ...mutedStyle, color: palette[tone], fontWeight: 500, letterSpacing: 0 }}
+              >
+                {category}
               </span>
             </Text>
             <Hr className="rule" style={{ borderColor: palette.border, margin: '16px 0 24px' }} />

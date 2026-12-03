@@ -342,6 +342,16 @@ export async function digestEmail(props: DigestProps): Promise<EmailContent> {
   return { subject, html, text: lines.join('\n').trim() };
 }
 
+const eventTones = new Map<string, 'success' | 'warning' | 'danger'>([
+  ['pr_checks_failed', 'danger'],
+  ['reminder_due', 'warning'],
+  ['project_stale', 'warning'],
+  ['pr_approved', 'success'],
+  ['pr_merged', 'success'],
+  ['doc_access_granted', 'success'],
+  ['invite_accepted', 'success'],
+]);
+
 export async function notificationEmail(event: {
   readonly title: string;
   readonly body: string;
@@ -355,6 +365,7 @@ export async function notificationEmail(event: {
   const html = await render(
     <Layout
       category={category}
+      tone={eventTones.get(event.type) ?? 'muted'}
       heading={event.title}
       preview={event.body.slice(0, 140) || event.title}
       footer={
