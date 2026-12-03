@@ -1217,7 +1217,7 @@ export function Board({
   const positionsIncomplete = boardPositionsAreIncomplete(filtered, columnSource?.display);
   const boardPage = useBoardPage(
     columnSource ?? EMPTY_COLUMN,
-    columnSource?.display.sortDoneByUpdated ?? false,
+    columnSource?.display.sortDoneByCompleted ?? false,
     columnSource !== undefined,
   );
   const column = columnSource ?? EMPTY_COLUMN;

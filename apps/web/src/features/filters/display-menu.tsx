@@ -170,14 +170,14 @@ export function DisplayMenu({
         </DropdownMenuCheckboxItem>
         {config.groupBy === 'state' && config.orderBy === 'manual' ? (
           <DropdownMenuCheckboxItem
-            checked={config.display.sortDoneByUpdated}
-            data-testid="toggle-done-by-updated"
+            checked={config.display.sortDoneByCompleted}
+            data-testid="toggle-done-by-completed"
             onSelect={(event) => {
               event.preventDefault();
-              setDisplay({ sortDoneByUpdated: !config.display.sortDoneByUpdated });
+              setDisplay({ sortDoneByCompleted: !config.display.sortDoneByCompleted });
             }}
           >
-            Sort done by last updated
+            Sort done by completion date
           </DropdownMenuCheckboxItem>
         ) : null}
         {capability.showEmptyGroups ? (

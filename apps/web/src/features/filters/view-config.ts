@@ -97,7 +97,10 @@ export function parseViewConfig(
         COMPLETED_WINDOWS,
         base.display.showCompleted,
       ),
-      sortDoneByUpdated: parseBoolean(params.get(DONE_ORDER_PARAM), base.display.sortDoneByUpdated),
+      sortDoneByCompleted: parseBoolean(
+        params.get(DONE_ORDER_PARAM),
+        base.display.sortDoneByCompleted,
+      ),
       properties: [...(parseProperties(params.get(PROPERTIES_PARAM)) ?? base.display.properties)],
     },
   };
@@ -127,8 +130,8 @@ export function viewConfigToParams(config: ViewConfig, layout: ViewLayoutMode): 
   if (config.display.showCompleted !== fallback.display.showCompleted) {
     params.set(COMPLETED_PARAM, config.display.showCompleted);
   }
-  if (config.display.sortDoneByUpdated !== fallback.display.sortDoneByUpdated) {
-    params.set(DONE_ORDER_PARAM, config.display.sortDoneByUpdated ? '1' : '0');
+  if (config.display.sortDoneByCompleted !== fallback.display.sortDoneByCompleted) {
+    params.set(DONE_ORDER_PARAM, config.display.sortDoneByCompleted ? '1' : '0');
   }
   if (!sameProperties(config.display.properties, fallback.display.properties)) {
     params.set(PROPERTIES_PARAM, config.display.properties.join(','));
@@ -151,7 +154,7 @@ export function displayIsDefault(config: ViewConfig, layout: ViewLayoutMode): bo
     showsEmptyGroups(config.display.showEmptyGroups, layout) ===
       showsEmptyGroups(fallback.display.showEmptyGroups, layout) &&
     config.display.showCompleted === fallback.display.showCompleted &&
-    config.display.sortDoneByUpdated === fallback.display.sortDoneByUpdated &&
+    config.display.sortDoneByCompleted === fallback.display.sortDoneByCompleted &&
     sameProperties(config.display.properties, fallback.display.properties)
   );
 }

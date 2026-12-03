@@ -48,21 +48,21 @@ describe('seedBoardColumns', () => {
     const client = new QueryClient();
     const page = {
       groups: [
-        { id: 'done', total: 1, orderBy: 'updated', issues: [issue('ENG-3')], nextCursor: null },
+        { id: 'done', total: 1, orderBy: 'completed', issues: [issue('ENG-3')], nextCursor: null },
       ],
     } as unknown as BoardPage;
 
     seedBoardColumns(client, column, page, Date.now());
 
-    const updatedKey = queryKeys.issues(
+    const completedKey = queryKeys.issues(
       columnScopeKey(column.scope),
-      groupColumnSearch({ ...query, orderBy: 'updated' }, 'state', 'done', column.scope),
+      groupColumnSearch({ ...query, orderBy: 'completed' }, 'state', 'done', column.scope),
     );
     const manualKey = queryKeys.issues(
       columnScopeKey(column.scope),
       groupColumnSearch(query, 'state', 'done', column.scope),
     );
-    expect(client.getQueryData<IssuePages>(updatedKey)?.pages[0]?.issues).toHaveLength(1);
+    expect(client.getQueryData<IssuePages>(completedKey)?.pages[0]?.issues).toHaveLength(1);
     expect(client.getQueryData<IssuePages>(manualKey)).toBeUndefined();
   });
 
