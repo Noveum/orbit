@@ -23,6 +23,12 @@ it('delivers one scoped Monday report with local-day burn, projects and distinct
     name: 'Launch',
     teamIds: [workspace.teamId],
   });
+  for (let i = 1; i <= 8; i++) {
+    await createProject(workspace.admin, {
+      name: `Visible project ${i}`,
+      teamIds: [workspace.teamId],
+    });
+  }
   const { team } = await createTeam(workspace.admin, { name: 'Private', key: 'PVT' });
   await createProject(workspace.admin, { name: 'Restricted project', teamIds: [team.id] });
   await createIssue(workspace.admin, { teamId: team.id, title: 'Restricted task' });
@@ -79,6 +85,8 @@ it('delivers one scoped Monday report with local-day burn, projects and distinct
   expect(message?.html).toContain('Your overdue issues (1)');
   expect(message?.html).toContain('Due this week (1)');
   expect(message?.html).toContain('Your other assignments (1)');
+  expect(message?.html).toContain('Team projects (9)');
+  expect(message?.text).toContain('Visible project 8');
   expect(message?.html).not.toContain('Restricted');
   expect(await deliverWeeklyReports(at, transport)).toEqual({ delivered: 0, failed: 0 });
 });

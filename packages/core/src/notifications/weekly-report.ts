@@ -110,7 +110,6 @@ export async function buildWeeklyReport(
       status: project.status,
       health: project.health,
       target: project.targetDate,
-      total,
       overdue: sql<number>`coalesce(${counts.overdue},0)`.mapWith(Number),
       done: sql<number>`coalesce(${counts.done},0)`.mapWith(Number),
       scope: sql<number>`coalesce(${counts.scope},0)`.mapWith(Number),
@@ -129,8 +128,7 @@ export async function buildWeeklyReport(
       asc(project.targetDate),
       asc(project.name),
       asc(project.id),
-    )
-    .limit(limit);
+    );
   const [burn, projectRows, overdue, upcoming, other] = await Promise.all([
     daily,
     projects,
@@ -158,24 +156,21 @@ export async function buildWeeklyReport(
     overdue,
     upcoming,
     assigned: other,
-    projects: {
-      total: projectRows[0]?.total ?? 0,
-      rows: projectRows.map((row) => ({
-        title: row.name,
-        url: new URL(`/projects/${encodeURIComponent(row.slug)}`, appUrl).href,
-        scope: row.scope,
-        overdue: row.overdue,
-        done: row.done,
-        meta: [
-          row.status.replaceAll('_', ' '),
-          row.health.replaceAll('_', ' '),
-          ...(row.target
-            ? [
-                `${row.target < today && !['completed', 'canceled'].includes(row.status) ? 'Past target' : 'Target'} ${row.target}`,
-              ]
-            : []),
-        ].join(' · '),
-      })),
-    },
+    projects: projectRows.map((row) => ({
+      title: row.name,
+      url: new URL(`/projects/${encodeURIComponent(row.slug)}`, appUrl).href,
+      scope: row.scope,
+      overdue: row.overdue,
+      done: row.done,
+      meta: [
+        row.status.replaceAll('_', ' '),
+        row.health.replaceAll('_', ' '),
+        ...(row.target
+          ? [
+              `${row.target < today && !['completed', 'canceled'].includes(row.status) ? 'Past target' : 'Target'} ${row.target}`,
+            ]
+          : []),
+      ].join(' · '),
+    })),
   };
 }

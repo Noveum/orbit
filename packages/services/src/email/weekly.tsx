@@ -19,10 +19,7 @@ export interface WeeklyReport {
   personalPoints: number;
   period: string;
   days: { label: string; issues: number; points: number }[];
-  projects: {
-    total: number;
-    rows: (WeeklyRow & { done: number; scope: number; overdue: number })[];
-  };
+  projects: (WeeklyRow & { done: number; scope: number; overdue: number })[];
   overdue: WeeklyList;
   upcoming: WeeklyList;
   assigned: WeeklyList;
@@ -218,8 +215,8 @@ export async function weeklyEmail(report: WeeklyReport): Promise<EmailContent> {
       >
         View my issues
       </Button>
-      <SectionTitle>{`Team projects (${report.projects.total})`}</SectionTitle>
-      {report.projects.rows.map((row) => (
+      <SectionTitle>{`Team projects (${report.projects.length})`}</SectionTitle>
+      {report.projects.map((row, index) => (
         <Section
           key={row.url}
           className="rule"
@@ -235,21 +232,21 @@ export async function weeklyEmail(report: WeeklyReport): Promise<EmailContent> {
               {row.overdue} overdue
             </span>
           </Text>
-          <Meter value={row.done} max={row.scope} />
+          {index < 8 && <Meter value={row.done} max={row.scope} />}
         </Section>
       ))}
-      {report.projects.total === 0 && (
+      {report.projects.length === 0 && (
         <Text className="muted" style={mutedStyle}>
           No projects in view.
         </Text>
       )}
-      {report.projects.total > report.projects.rows.length && (
+      {report.projects.length > 0 && (
         <Link
           className="link"
           style={{ color: palette.accent }}
           href={new URL('/projects', report.appUrl).href}
         >
-          View all {report.projects.total} projects
+          Open projects in Orbit
         </Link>
       )}
     </Layout>,

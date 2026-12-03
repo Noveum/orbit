@@ -76,27 +76,24 @@ const report: WeeklyReport = {
       },
     ],
   },
-  projects: {
-    total: 2,
-    rows: [
-      {
-        title: 'Workspace switcher',
-        meta: 'In progress · On track · Target 2026-12-04',
-        scope: 16,
-        overdue: 1,
-        done: 12,
-        url: `${base}/projects/workspace-switcher`,
-      },
-      {
-        title: 'Keyboard navigation',
-        meta: 'In progress · At risk · Target 2026-12-11',
-        scope: 10,
-        overdue: 2,
-        done: 4,
-        url: `${base}/projects/keyboard-navigation`,
-      },
-    ],
-  },
+  projects: [
+    {
+      title: 'Workspace switcher',
+      meta: 'In progress · On track · Target 2026-12-04',
+      scope: 16,
+      overdue: 1,
+      done: 12,
+      url: `${base}/projects/workspace-switcher`,
+    },
+    {
+      title: 'Keyboard navigation',
+      meta: 'In progress · At risk · Target 2026-12-11',
+      scope: 10,
+      overdue: 2,
+      done: 4,
+      url: `${base}/projects/keyboard-navigation`,
+    },
+  ],
 };
 
 const events = {
@@ -148,7 +145,7 @@ await add(
     ...report,
     personalPoints: 0,
     days: report.days.map((day) => ({ ...day, issues: 0, points: 0 })),
-    projects: empty,
+    projects: [],
     upcoming: empty,
     assigned: empty,
     overdue: empty,
