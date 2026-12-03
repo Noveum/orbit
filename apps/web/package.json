@@ -23,9 +23,9 @@
     }
   },
   "dependencies": {
-    "@better-auth/mcp": "1.7.27",
-    "@better-auth/oauth-provider": "1.7.27",
-    "@better-auth/passkey": "1.7.27",
+    "@better-auth/mcp": "1.7.29",
+    "@better-auth/oauth-provider": "1.7.29",
+    "@better-auth/passkey": "1.7.29",
     "@codemirror/commands": "^6.11.2",
     "@codemirror/lang-html": "^6.4.12",
     "@codemirror/lang-markdown": "^6.5.2",
@@ -73,7 +73,7 @@
     "@tiptap/react": "^3.35.0",
     "@tiptap/starter-kit": "^3.35.0",
     "@vinext/cloudflare": "1.4.0",
-    "better-auth": "1.7.27",
+    "better-auth": "1.7.29",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
