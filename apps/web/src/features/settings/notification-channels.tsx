@@ -1,7 +1,9 @@
 'use client';
 
 import {
+  emailEnabledByDefault,
   NOTIFICATION_CHANNELS,
+  NOTIFICATION_EMAIL_LIMIT,
   NOTIFICATION_TYPES,
   type NotificationChannel,
   type NotificationType,
@@ -172,8 +174,10 @@ export function NotificationChannels(props: NotificationChannelsProps) {
     const previous = remembered.current.get(channel);
     remembered.current.delete(channel);
     apply((next) => {
-      for (const key of keys) {
-        if (previous?.has(key) === true) continue;
+      for (const type of NOTIFICATION_TYPES) {
+        const key = channelTypeKey(channel, type);
+        if (previous ? previous.has(key) : channel === 'email' && !emailEnabledByDefault(type))
+          continue;
         next.delete(key);
       }
     });
@@ -344,6 +348,13 @@ export function NotificationChannels(props: NotificationChannelsProps) {
         })}
       </div>
 
+      {props.emailEnabled !== false && (
+        <p className="text-muted text-xs">
+          Orbit sends up to {NOTIFICATION_EMAIL_LIMIT} activity emails per rolling 24 hours across
+          your workspaces, including weekly reports. Comments, mentions and major changes are on by
+          default. Enable status changes under Customize Email.
+        </p>
+      )}
       {props.slackDm === 'disabled' ? null : (
         <p className="text-muted text-xs">
           These Slack preferences control your personal DMs. Shared channel updates are managed by

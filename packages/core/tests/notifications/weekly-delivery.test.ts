@@ -148,4 +148,23 @@ it('defers to quiet hours, retries a failed send and skips unverified addresses'
   });
   expect(keys).toHaveLength(2);
   expect(keys[0]).toBe(keys[1]);
+  const slots = await db.select().from(schema.notificationEmailReservation);
+  expect(slots.map((row) => row.deliveryKey)).toEqual([keys[0] ?? '']);
+});
+
+it('holds a weekly report until routine email capacity returns', async () => {
+  const workspace = await createWorkspace();
+  const monday = new Date('2026-11-30T10:00:00Z');
+  await db.insert(schema.notificationEmailReservation).values(
+    [0, 1, 2].map((i) => ({
+      userId: workspace.admin.userId,
+      deliveryKey: `notification/${i}`,
+      reservedAt: monday,
+    })),
+  );
+  const transport: EmailTransport = { send: async () => ({ providerId: 'test' }) };
+  expect((await deliverWeeklyReports(monday, transport)).delivered).toBe(0);
+  expect((await deliverWeeklyReports(new Date('2026-12-01T10:00:00Z'), transport)).delivered).toBe(
+    1,
+  );
 });

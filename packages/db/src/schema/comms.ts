@@ -688,6 +688,18 @@ export const notificationPreference = pgTable(
   ],
 );
 
+export const notificationEmailReservation = pgTable(
+  'notification_email_reservation',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    deliveryKey: text('delivery_key').notNull(),
+    reservedAt: timestamp('reserved_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.deliveryKey] })],
+);
+
 export const notificationSetting = pgTable('notification_setting', {
   userId: text('user_id')
     .primaryKey()

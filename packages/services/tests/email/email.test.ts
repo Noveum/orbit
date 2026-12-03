@@ -14,6 +14,7 @@ import {
   inviteEmail,
   issueAssignedEmail,
   mentionEmail,
+  notificationEmail,
   ResendTransport,
   resetPasswordEmail,
   sendEmail,
@@ -102,6 +103,26 @@ describe('templates', () => {
     expect(content.html).not.toContain('<script>');
     expect(content.html).toContain('&lt;script&gt;');
     expect(content.html).toContain('https://orbit.local/issue/ORB-42#c1');
+  });
+
+  it('quotes a bounded conversation excerpt and opens the specific reply', async () => {
+    const replyUrl = 'https://orbit.local/issue/ORB-7#comment-closeout';
+    const message = await notificationEmail({
+      type: 'comment_replied',
+      actorName: 'Grace',
+      title: 'Reply on ORB-7',
+      body: `**Ready for review** ${'detail '.repeat(120)}hidden tail`,
+      url: replyUrl,
+      settingsUrl: 'https://orbit.local/settings/notifications',
+    });
+    for (const part of [message.html, message.text]) {
+      expect(part).toContain('Grace');
+      expect(part).toContain('Ready for review');
+      expect(part).toContain(replyUrl);
+      expect(part).not.toContain('**');
+      expect(part).not.toContain('hidden tail');
+    }
+    expect(message.html).toContain('View reply');
   });
 
   it('renders the comment email', async () => {

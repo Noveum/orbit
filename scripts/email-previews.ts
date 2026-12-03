@@ -5,7 +5,7 @@ import {
   NOTIFICATION_TYPES,
   type NotificationType,
 } from '@orbit/shared/constants';
-import { docUrl, issueCommentUrl, workspaceEmailUrl } from '@orbit/shared/utils';
+import { docCommentUrl, docUrl, issueCommentUrl, workspaceEmailUrl } from '@orbit/shared/utils';
 import { NodeFilter, parseHTML } from 'linkedom';
 import {
   commentEmail,
@@ -302,6 +302,7 @@ for (const type of NOTIFICATION_TYPES) {
     NOTIFICATION_TYPE_LABELS[type],
     notificationEmail({
       type,
+      actorName,
       title,
       body,
       issue: destinations[type].startsWith('/issue/') ? (report.upcoming.rows[0] ?? null) : null,
@@ -310,6 +311,33 @@ for (const type of NOTIFICATION_TYPES) {
     }),
   );
 }
+await add(
+  'Live notifications',
+  'document-discussion',
+  'Reply on a document',
+  notificationEmail({
+    type: 'comment_replied',
+    title: 'New reply on Release playbook',
+    actorName: 'Jon Reyes',
+    body: 'I checked the rollback section. Can we add **who owns the decision** before Thursday?',
+    url: link(
+      docCommentUrl('019b1a70-de00-7000-8000-000000000031', '019b1a70-de00-7000-8000-000000000044'),
+    ),
+    settingsUrl: link('/settings/notifications'),
+  }),
+);
+await add(
+  'Live notifications',
+  'review-checks',
+  'Failed checks on a release',
+  notificationEmail({
+    type: 'pr_checks_failed',
+    title: 'Checks failed on the release candidate',
+    body: 'northstar/web#46 · Commit a10ed72\nFailed: Keyboard navigation, Mobile viewport (timed out)',
+    url: link(pullPath),
+    settingsUrl: link('/settings/notifications'),
+  }),
+);
 await add(
   'Additional templates',
   'accepted',

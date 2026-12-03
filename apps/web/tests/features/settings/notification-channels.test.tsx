@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
-import { NOTIFICATION_CHANNELS, NOTIFICATION_TYPES } from '@orbit/shared/constants';
+import {
+  emailEnabledByDefault,
+  NOTIFICATION_CHANNELS,
+  NOTIFICATION_TYPES,
+} from '@orbit/shared/constants';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
@@ -11,6 +15,10 @@ import {
 import { NOTIFICATION_GROUPS } from '@/features/settings/notification-groups.ts';
 
 let sentBody: Record<string, unknown> | null = null;
+
+const defaultDisabledEmail = NOTIFICATION_TYPES.filter((type) => !emailEnabledByDefault(type))
+  .map((type) => channelTypeKey('email', type))
+  .sort();
 
 const realFetch = globalThis.fetch;
 const VISIBLE_CHANNELS = NOTIFICATION_CHANNELS.filter((channel) => channel !== 'slack');
@@ -324,7 +332,7 @@ describe('NotificationChannels', () => {
     expect(disabledAfterSave()).toEqual([channelTypeKey('email', 'reaction')]);
   });
 
-  it('turns on a channel that was loaded with everything off', async () => {
+  it('restores default email types when the saved channel was off', async () => {
     const user = userEvent.setup();
     renderChannels(NOTIFICATION_TYPES.map((type) => channelTypeKey('email', type)));
 
@@ -336,7 +344,7 @@ describe('NotificationChannels', () => {
     await waitFor(() => {
       expect(sentBody).not.toBeNull();
     });
-    expect(disabledAfterSave()).toEqual([]);
+    expect(disabledAfterSave()).toEqual(defaultDisabledEmail);
   });
 
   it('forgets an earlier channel snapshot once it has been restored', async () => {
@@ -359,7 +367,7 @@ describe('NotificationChannels', () => {
     await waitFor(() => {
       expect(sentBody).not.toBeNull();
     });
-    expect(disabledAfterSave()).toEqual([]);
+    expect(disabledAfterSave()).toEqual(defaultDisabledEmail);
   });
 
   it('forgets a channel snapshot once a type or group control has moved on from it', async () => {
@@ -381,7 +389,7 @@ describe('NotificationChannels', () => {
     await waitFor(() => {
       expect(sentBody).not.toBeNull();
     });
-    expect(disabledAfterSave()).toEqual([]);
+    expect(disabledAfterSave()).toEqual(defaultDisabledEmail);
   });
 
   it('restores the earlier picks under a double invoked state updater', async () => {

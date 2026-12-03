@@ -1,6 +1,7 @@
 import { NOTIFICATION_TYPE_LABELS, type NotificationType } from '@orbit/shared/constants';
 import { Button, Link, Section, Text } from '@react-email/components';
 import { render } from '@react-email/render';
+import { summarize } from '../markdown/index.ts';
 import { type EmailIssue, IssueSummary } from './issue-summary.tsx';
 import {
   buttonStyle,
@@ -355,8 +356,49 @@ const eventTones = new Map<string, 'success' | 'warning' | 'danger'>([
   ['invite_accepted', 'success'],
 ]);
 
+const conversationActions = new Map([
+  ['comment_created', 'Open discussion'],
+  ['comment_replied', 'View reply'],
+  ['mention', 'View mention'],
+  ['pr_comment', 'Open pull request discussion'],
+]);
+
+const eventActions = new Map([
+  ['issue_assigned', 'View assignment'],
+  ['issue_priority_changed', 'View issue'],
+  ['doc_access_requested', 'Review access request'],
+  ['doc_access_granted', 'Open document'],
+  ['pr_review_requested', 'Review pull request'],
+  ['pr_checks_failed', 'View failing checks'],
+  ['project_update', 'Read project update'],
+  ['project_stale', 'Open project'],
+]);
+
+function ConversationExcerpt({ actor, text }: { actor?: string | undefined; text: string }) {
+  return (
+    <Section
+      className="rule"
+      style={{
+        borderLeft: `3px solid ${palette.accent}`,
+        padding: '2px 0 2px 14px',
+        margin: '0 0 20px',
+      }}
+    >
+      {actor && (
+        <Text className="muted" style={{ ...mutedStyle, fontWeight: 600, margin: '0 0 5px' }}>
+          {actor}
+        </Text>
+      )}
+      <Text className="ink" style={{ ...paragraphStyle, margin: 0 }}>
+        {text}
+      </Text>
+    </Section>
+  );
+}
+
 export async function notificationEmail(event: {
   readonly settingsUrl: string;
+  readonly actorName?: string;
   readonly issue?: EmailIssue | null;
   readonly title: string;
   readonly body: string;
@@ -366,28 +408,32 @@ export async function notificationEmail(event: {
   const category = Object.hasOwn(NOTIFICATION_TYPE_LABELS, event.type)
     ? NOTIFICATION_TYPE_LABELS[event.type as NotificationType]
     : 'Workspace activity';
+  const conversationAction = conversationActions.get(event.type);
+  const action = conversationAction ?? eventActions.get(event.type) ?? 'Open in Orbit';
+  const body = conversationAction ? summarize(event.body.slice(0, 4000), 520) : event.body;
   const html = await render(
     <Layout
       category={category}
       tone={eventTones.get(event.type) ?? 'muted'}
       heading={event.title}
-      preview={event.body.slice(0, 140) || event.title}
+      preview={body.slice(0, 140) || event.title}
       footer={
         <Link className="link" style={{ color: palette.accent }} href={event.settingsUrl}>
           Manage notification settings
         </Link>
       }
     >
-      {event.body && event.body !== event.issue?.title && (
+      {body && conversationAction && <ConversationExcerpt actor={event.actorName} text={body} />}
+      {body && !conversationAction && body !== event.issue?.title && (
         <Section className="tint" style={cardStyle}>
           <Text className="ink" style={{ ...paragraphStyle, margin: 0, whiteSpace: 'pre-wrap' }}>
-            {event.body}
+            {body}
           </Text>
         </Section>
       )}
       {event.issue && <IssueSummary row={event.issue} />}
       <Button className="fill" style={buttonStyle} href={event.url}>
-        Open in Orbit
+        {action}
       </Button>
     </Layout>,
   );
@@ -396,7 +442,8 @@ export async function notificationEmail(event: {
     html,
     text: [
       event.title,
-      event.body,
+      conversationAction ? event.actorName : null,
+      body,
       ...(event.issue
         ? [
             event.issue.title,

@@ -27,6 +27,34 @@ export const NOTIFICATION_TYPES = [
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
+export const NOTIFICATION_EMAIL_LIMIT = 5;
+export const ROUTINE_EMAIL_LIMIT = 3;
+
+export const DEFAULT_EMAIL_TYPES = [
+  'issue_assigned',
+  'issue_unassigned',
+  'issue_priority_changed',
+  'comment_created',
+  'comment_replied',
+  'mention',
+  'doc_access_requested',
+  'doc_access_granted',
+  'project_update',
+  'reminder_due',
+  'pr_review_requested',
+  'pr_comment',
+  'pr_review_submitted',
+  'pr_approved',
+  'pr_merged',
+  'pr_closed',
+  'pr_checks_failed',
+] as const satisfies readonly NotificationType[];
+
+const defaultEmailTypes: ReadonlySet<string> = new Set(DEFAULT_EMAIL_TYPES);
+export function emailEnabledByDefault(type: string): boolean {
+  return defaultEmailTypes.has(type);
+}
+
 export const PULL_REQUEST_NOTIFICATION_TYPES = [
   'pr_review_requested',
   'pr_comment',

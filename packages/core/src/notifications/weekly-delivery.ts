@@ -1,7 +1,12 @@
 import { and, asc, db, eq, gte, inArray, isNull, or, schema, sql } from '@orbit/db';
 import type { EmailTransport } from '@orbit/services/email';
-import { DEFAULT_SETTINGS, localMinutes } from '@orbit/services/notifications';
-import { NOTIFICATION_TYPES } from '@orbit/shared/constants';
+import {
+  DEFAULT_SETTINGS,
+  localMinutes,
+  notificationEmailCapacity,
+  reserveNotificationEmail,
+} from '@orbit/services/notifications';
+import { DEFAULT_EMAIL_TYPES, NOTIFICATION_TYPES } from '@orbit/shared/constants';
 import { calendarDateLabel } from '../analytics/filter.ts';
 import { storedReportingTimezone } from '../analytics/timezone.ts';
 import type { Executor } from '../internal.ts';
@@ -48,6 +53,17 @@ function eligible(
         eq(preference.userId, user.id),
         eq(preference.channel, 'email'),
         eq(preference.enabled, false),
+        inArray(preference.type, [...DEFAULT_EMAIL_TYPES]),
+      ),
+    );
+  const enabled = database
+    .select({ type: preference.type })
+    .from(preference)
+    .where(
+      and(
+        eq(preference.userId, user.id),
+        eq(preference.channel, 'email'),
+        eq(preference.enabled, true),
         inArray(preference.type, [...NOTIFICATION_TYPES]),
       ),
     );
@@ -73,7 +89,8 @@ function eligible(
         eq(member.isAgent, false),
         isNull(organization.deletionRequestedAt),
         sql`coalesce(${settings.digestEnabled},true)`,
-        sql`(select count(*) from (${disabled}) disabled_types) < ${NOTIFICATION_TYPES.length}`,
+        sql`((select count(*) from (${disabled}) disabled_types) < ${DEFAULT_EMAIL_TYPES.length} or exists ${enabled})`,
+        notificationEmailCapacity(user.id, key, now, false),
         sql`(not coalesce(${settings.quietHoursEnabled},true) or case when ${start} < ${end} then ${clock} < ${start} or ${clock} >= ${end} when ${start} > ${end} then ${clock} >= ${end} and ${clock} < ${start} else true end)`,
         or(
           isNull(delivery.id),
@@ -117,7 +134,13 @@ export async function deliverWeeklyReports(now = new Date(), transport?: EmailTr
           .for('update', { of: [member, user], skipLocked: true });
         if (!current) return null;
         const principal = await findPrincipal(current.userId, current.organizationId, tx);
-        if (!principal) return null;
+        if (
+          !(
+            principal &&
+            (await reserveNotificationEmail(tx, current.userId, current.key, now, false))
+          )
+        )
+          return null;
         const appUrl = process.env['NEXT_PUBLIC_APP_URL'] ?? process.env['APP_URL'];
         if (!appUrl) throw new Error('An app URL is required for weekly reports.');
         const report = await buildWeeklyReport(tx, principal, current.workspace, calendar, appUrl);

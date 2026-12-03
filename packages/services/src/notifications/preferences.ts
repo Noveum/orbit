@@ -1,4 +1,5 @@
 import {
+  emailEnabledByDefault,
   NOTIFICATION_CHANNELS,
   NOTIFICATION_TYPES,
   type NotificationChannel,
@@ -43,7 +44,10 @@ export function defaultPreferences(): DefaultPreference[] {
       matrix.push({
         channel,
         type,
-        enabled: channel === 'slack' || channel === 'slack_dm' ? slackEnabled : true,
+        enabled:
+          channel === 'slack' || channel === 'slack_dm'
+            ? slackEnabled
+            : channel !== 'email' || emailEnabledByDefault(type),
       });
     }
   }
@@ -54,19 +58,20 @@ export function preferenceKey(userId: string, channel: string, type: string): st
   return `${userId}:${channel}:${type}`;
 }
 
-export function disabledPreferenceIndex(rows: readonly PreferenceRow[]): Set<string> {
-  const disabled = new Set<string>();
-  for (const row of rows) {
-    if (!row.enabled) disabled.add(preferenceKey(row.userId, row.channel, row.type));
-  }
-  return disabled;
+export function preferenceIndex(rows: readonly PreferenceRow[]): Map<string, boolean> {
+  return new Map(
+    rows.map((row) => [preferenceKey(row.userId, row.channel, row.type), row.enabled]),
+  );
 }
 
 export function isChannelEnabled(
-  disabled: ReadonlySet<string>,
+  preferences: ReadonlyMap<string, boolean>,
   userId: string,
   channel: NotificationChannel,
   type: NotificationType,
 ): boolean {
-  return !disabled.has(preferenceKey(userId, channel, type));
+  return (
+    preferences.get(preferenceKey(userId, channel, type)) ??
+    (channel !== 'email' || emailEnabledByDefault(type))
+  );
 }

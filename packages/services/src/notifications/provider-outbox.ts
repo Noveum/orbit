@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from 'node:crypto';
 import { type Database, schema, type Transaction } from '@orbit/db';
 import {
+  emailEnabledByDefault,
   notificationEmailPayloadSchema,
   notificationProviderPayloadSchema,
   notificationResendResponseSchema,
@@ -29,6 +30,7 @@ import {
   notificationSlackMessage,
 } from '../slack/notification-threads.ts';
 import { lockNotificationSubjectAccess } from './conversation-access.ts';
+import { reserveNotificationEmail } from './email-budget.ts';
 
 type Delivery = typeof schema.notificationDelivery.$inferSelect;
 type Thread = typeof schema.slackNotificationThread.$inferSelect;
@@ -704,12 +706,21 @@ async function recipientPreflight(
     )
     .for('share');
   if (
-    preference?.enabled === false ||
+    !(
+      preference?.enabled ??
+      (delivery.channel !== 'email' || emailEnabledByDefault(event?.type ?? ''))
+    ) ||
     event === undefined ||
     event.userId !== delivery.userId ||
     event.sourceEventId !== delivery.sourceEventId
   )
     return { error: 'recipient_preference_unavailable', email: null };
+  if (
+    delivery.channel === 'email' &&
+    (event.readAt !== null || event.dismissedAt !== null) &&
+    delivery.sendStartedAt === null
+  )
+    return { error: 'notification_already_seen', email: null };
   return delivery.channel === 'email'
     ? await recipientEmail(tx, delivery, event)
     : { error: null, email: null };
@@ -732,7 +743,10 @@ async function markPreflightUnavailable(
   draining: boolean,
   now: Date,
 ) {
-  let status = 'unavailable';
+  let status =
+    error === 'notification_email_limit' || error === 'notification_already_seen'
+      ? 'skipped'
+      : 'unavailable';
   if (draining) status = 'failed';
   else if (delivery.channel === 'email' && delivery.sendStartedAt !== null) status = 'ambiguous';
   await tx
@@ -825,6 +839,20 @@ async function preflight(
     if (current.channel !== 'email') {
       const validated = notificationProviderPayloadSchema.parse(payload);
       absoluteNotificationUrl(validated.externalUrl ?? validated.url);
+    }
+    if (
+      current.channel === 'email' &&
+      current.userId !== null &&
+      !(await reserveNotificationEmail(
+        tx,
+        current.userId,
+        `notification/${current.id}`,
+        now,
+        emailEnabledByDefault(content.event?.type ?? ''),
+      ))
+    ) {
+      await markPreflightUnavailable(tx, current, 'notification_email_limit', false, now);
+      return null;
     }
     const started = await recordProviderStart(tx, current, recipient.email, now);
     return started === undefined

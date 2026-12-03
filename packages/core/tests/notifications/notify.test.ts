@@ -101,6 +101,92 @@ async function seed() {
 }
 
 describe('global notification provider routing', () => {
+  it('caps email across workspaces, preserves room for comments and honors status opt-in', async () => {
+    const first = await seed();
+    const second = await seed();
+    const userId = first.event.userIds[0];
+    if (!userId) throw new Error('Missing recipient');
+    await db.insert(schema.member).values({
+      id: randomUUIDv7(),
+      userId,
+      organizationId: second.organizationId,
+      role: 'member',
+    });
+    let now = new Date(Date.now() + 60_000);
+    const messages: string[] = [];
+    const fetch = ((_input: URL | RequestInfo, init?: RequestInit) => {
+      messages.push(JSON.parse(String(init?.body)).to);
+      return Promise.resolve(Response.json({ id: randomUUIDv7() }));
+    }) as typeof globalThis.fetch;
+    const flush = () => deliverPendingNotificationEmails(db, 100, fetch, { now: () => now });
+    async function queue(
+      event: NotificationEvent,
+      type: 'issue_status_changed' | 'comment_created',
+      recipient = userId,
+    ) {
+      if (!recipient) throw new Error('Missing recipient');
+      await notifyRecipients(db, [
+        {
+          ...event,
+          type,
+          userIds: [recipient],
+          source: {
+            sourceEventKey: randomUUIDv7(),
+            subjectType: 'project',
+            subjectKey: `orbit-project:${event.entityId}:activity`,
+            occurredAt: now,
+            payload: { subjectId: event.entityId },
+          },
+        },
+      ]);
+    }
+    await queue(first.event, 'issue_status_changed');
+    expect(await flush()).toBe(0);
+    const preference = {
+      id: randomUUIDv7(),
+      userId,
+      channel: 'email',
+      type: 'issue_status_changed',
+      enabled: true,
+    };
+    await db.insert(schema.notificationPreference).values(preference);
+    await queue(first.event, 'issue_status_changed');
+    await db
+      .delete(schema.notificationPreference)
+      .where(eq(schema.notificationPreference.id, preference.id));
+    expect(await flush()).toBe(0);
+    await db.insert(schema.notificationPreference).values(preference);
+    for (let i = 0; i < 5; i++)
+      await queue(i % 2 ? first.event : second.event, 'issue_status_changed');
+    await Promise.all([flush(), flush()]);
+    expect(messages).toHaveLength(3);
+    for (let i = 0; i < 4; i++) await queue(i % 2 ? first.event : second.event, 'comment_created');
+    await queue(second.event, 'comment_created', second.event.userIds[0]);
+    await Promise.all([flush(), flush()]);
+    expect(messages.filter((to) => to === `${userId}@example.com`)).toHaveLength(5);
+    expect(messages).toHaveLength(6);
+    const notifications = await db
+      .select()
+      .from(schema.notification)
+      .where(eq(schema.notification.userId, userId));
+    expect(notifications).toHaveLength(11);
+    const suppressed = await db
+      .select()
+      .from(schema.notificationDelivery)
+      .where(
+        and(
+          eq(schema.notificationDelivery.userId, userId),
+          eq(schema.notificationDelivery.lastError, 'notification_email_limit'),
+        ),
+      );
+    expect(suppressed).toHaveLength(4);
+    expect(suppressed.every((row) => row.status === 'skipped')).toBe(true);
+    now = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    await queue(first.event, 'comment_created');
+    expect(await flush()).toBe(1);
+    expect(messages).toHaveLength(7);
+  });
+
   it('persists shared-channel work even when an update has no personal recipients', async () => {
     const fixture = await seed();
     await notifyRecipients(db, [{ ...fixture.event, userIds: [] }]);

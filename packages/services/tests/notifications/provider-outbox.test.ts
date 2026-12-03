@@ -791,6 +791,28 @@ describe('durable notification provider delivery', () => {
     });
   });
 
+  it('skips an already read notification before the first email attempt', async () => {
+    await withRollback(async (tx) => {
+      const fixture = await seedProviders(tx);
+      await tx
+        .update(schema.notification)
+        .set({ readAt: new Date() })
+        .where(eq(schema.notification.organizationId, fixture.organizationId));
+      let calls = 0;
+      const fetch = fakeFetch(() => {
+        calls++;
+        return Response.json({ id: 'receipt' });
+      });
+      expect(await deliverNotificationProviders(tx, worker(fixture, fetch, ['email']))).toBe(0);
+      expect(calls).toBe(0);
+      const slots = await tx
+        .select()
+        .from(schema.notificationEmailReservation)
+        .where(eq(schema.notificationEmailReservation.userId, fixture.userId));
+      expect(slots).toHaveLength(0);
+    });
+  });
+
   it('retries Resend with the same encrypted immutable payload and idempotency key', async () => {
     await withRollback(async (tx) => {
       const fixture = await seedProviders(tx);
@@ -829,6 +851,11 @@ describe('durable notification provider delivery', () => {
       expect(bodies).toHaveLength(2);
       expect(JSON.parse(bodies[0] ?? '{}').html).toContain('Manage notification settings');
       expect(bodies[0]).toBe(bodies[1]);
+      const slots = await tx
+        .select()
+        .from(schema.notificationEmailReservation)
+        .where(eq(schema.notificationEmailReservation.userId, fixture.userId));
+      expect(slots).toHaveLength(1);
       expect(keys[0]).toBe(keys[1]);
       const [delivery] = await tx
         .select()

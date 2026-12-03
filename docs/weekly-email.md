@@ -4,9 +4,15 @@ import { withBase } from 'vitepress'
 
 # Orbit email
 
-<a :href="withBase('/email-previews.html')" target="_blank">Open the HTML preview gallery</a> to scroll through all 36 sample messages in light or dark. Selecting a sample link reveals its destination. The gallery includes the three transactional emails (sign-in code, password reset and workspace invitation), all 25 event types sent by the notification worker, and standard, large-workspace and quiet weekly reports. The additional templates are exported by the email package for invitation acceptance, assignment, mention, comment and activity digests. The live worker renders these events from their stored title and body. Issue notifications also include the current description excerpt, estimate, status, priority, due date and visible project.
+<a :href="withBase('/email-previews.html')" target="_blank">Open the HTML preview gallery</a> to scroll through all 38 sample messages in light or dark. Selecting a sample link reveals its destination. The gallery includes the three transactional emails (sign-in code, password reset and workspace invitation), all 25 event types sent by the notification worker, and standard, large-workspace and quiet weekly reports. The additional templates are exported by the email package for invitation acceptance, assignment, mention, comment and activity digests. The live worker renders these events from their stored title and body. Issue notifications also include the current description excerpt, estimate, status, priority, due date and visible project.
 
 Run `bun scripts/email-previews.ts` to generate the gallery and individual HTML files under `extras/email-previews`. Open `index.html` locally. Copy it to `docs/public/email-previews.html` when updating the checked-in gallery.
+
+## Notification volume
+
+By default Orbit emails comments, replies, mentions, assignments, priority changes, access requests and grants, project updates, reminders, and pull request reviews, comments, outcomes and failing checks. Status changes, reactions, followed activity, document edits, stale projects, triage and workspace membership events are opt-in under **Settings → Notifications → Customize Email**. Saved choices take precedence.
+
+Each person receives at most five activity emails per rolling 24 hours across all their workspaces. Weekly reports and opt-in activity can use the first three slots. Comments and other default-on activity can use all five. Extra event emails are skipped. The original in-app notifications follow the person's inbox preferences. Orbit checks whether a notification was read or dismissed before its first send. Retrying a delivery uses the same reservation. Account sign-in, password resets and invitations have independent delivery.
 
 ## Weekly report
 
