@@ -1,0 +1,115 @@
+import { beforeEach, expect, it } from 'bun:test';
+import { db, eq, schema } from '@orbit/db';
+import type { EmailMessage, EmailTransport } from '@orbit/services/email';
+import { deliverWeeklyReports } from '../../src/notifications/weekly-delivery.ts';
+import { createTeam } from '../../src/org/team-service.ts';
+import { addMember, createWorkspace, resetDatabase, stateNamed } from '../../src/test-support.ts';
+import { createIssue } from '../../src/work/issue-service.ts';
+import { createProject } from '../../src/work/project-service.ts';
+
+beforeEach(resetDatabase);
+
+it('delivers one scoped Monday report with local-day burn, projects and distinct assignment lists', async () => {
+  const workspace = await createWorkspace();
+  const recipient = await addMember(workspace, 'guest');
+  await db
+    .update(schema.user)
+    .set({ timezone: 'Asia/Kolkata' })
+    .where(eq(schema.user.id, recipient.user.id));
+  await db
+    .insert(schema.notificationSetting)
+    .values({ userId: workspace.admin.userId, digestEnabled: false });
+  const { project } = await createProject(workspace.admin, {
+    name: 'Launch',
+    teamIds: [workspace.teamId],
+  });
+  const { team } = await createTeam(workspace.admin, { name: 'Private', key: 'PVT' });
+  await createProject(workspace.admin, { name: 'Restricted project', teamIds: [team.id] });
+  await createIssue(workspace.admin, { teamId: team.id, title: 'Restricted task' });
+  for (const [title, dueDate] of [
+    ['Late handoff', '2026-11-29'],
+    ['Monday review', '2026-11-30'],
+    ['Write release notes', null],
+  ] as const) {
+    await createIssue(workspace.admin, {
+      teamId: workspace.teamId,
+      projectId: project.id,
+      title,
+      dueDate,
+      assigneeId: recipient.user.id,
+    });
+  }
+  const { issue } = await createIssue(workspace.admin, {
+    teamId: workspace.teamId,
+    title: 'Completed item',
+    projectId: project.id,
+  });
+  await db
+    .update(schema.issue)
+    .set({
+      estimate: 5,
+      stateId: stateNamed(workspace, 'Done').id,
+      completedAt: new Date('2026-11-22T21:00:00Z'),
+    })
+    .where(eq(schema.issue.id, issue.id));
+  const sent: EmailMessage[] = [];
+  const transport: EmailTransport = {
+    send: (message) => {
+      sent.push(message);
+      return Promise.resolve({ providerId: 'receipt' });
+    },
+  };
+  expect(await deliverWeeklyReports(new Date('2026-11-30T03:00:00Z'), transport)).toEqual({
+    delivered: 0,
+    failed: 0,
+  });
+  const at = new Date('2026-11-30T04:00:00Z');
+  await Promise.all([deliverWeeklyReports(at, transport), deliverWeeklyReports(at, transport)]);
+  expect(sent).toHaveLength(1);
+  const [message] = sent;
+  expect(message?.to).toBe(recipient.user.email);
+  expect(message?.text).toContain('5 points completed');
+  expect(message?.text).toContain('1 of 4 issues complete');
+  expect(message?.text).toContain('Late handoff');
+  expect(message?.text).toContain('Monday review');
+  expect(message?.text).toContain('Write release notes');
+  expect(message?.html).toContain('Your overdue issues (1)');
+  expect(message?.html).toContain('Due this week (1)');
+  expect(message?.html).toContain('Your other assignments (1)');
+  expect(message?.html).not.toContain('Restricted');
+  expect(await deliverWeeklyReports(at, transport)).toEqual({ delivered: 0, failed: 0 });
+});
+
+it('defers to quiet hours, retries a failed send and skips unverified addresses', async () => {
+  const workspace = await createWorkspace();
+  const unverified = await addMember(workspace, 'member');
+  await db
+    .update(schema.user)
+    .set({ emailVerified: false })
+    .where(eq(schema.user.id, unverified.user.id));
+  await db
+    .insert(schema.notificationSetting)
+    .values({ userId: workspace.admin.userId, quietHoursStart: '08:00', quietHoursEnd: '10:00' });
+  const keys: string[] = [];
+  const transport: EmailTransport = {
+    send: (message) => {
+      keys.push(message.idempotencyKey);
+      if (keys.length === 1) throw new Error('Temporary failure');
+      return Promise.resolve({ providerId: 'receipt' });
+    },
+  };
+  expect(await deliverWeeklyReports(new Date('2026-11-30T09:30Z'), transport)).toEqual({
+    delivered: 0,
+    failed: 0,
+  });
+  expect(await deliverWeeklyReports(new Date('2026-11-30T10:00Z'), transport)).toEqual({
+    delivered: 0,
+    failed: 1,
+  });
+  expect(await deliverWeeklyReports(new Date('2026-11-30T10:15Z'), transport)).toEqual({
+    delivered: 1,
+    failed: 0,
+  });
+  expect(keys).toHaveLength(2);
+  expect(keys[0]).toBe(keys[1]);
+});

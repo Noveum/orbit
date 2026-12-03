@@ -106,7 +106,7 @@ describe('NotificationChannels', () => {
   it('shows one master switch per channel and no per type control until a channel is opened', () => {
     renderChannels();
 
-    expect(screen.getAllByRole('switch')).toHaveLength(VISIBLE_CHANNELS.length + 2);
+    expect(screen.getAllByRole('switch')).toHaveLength(VISIBLE_CHANNELS.length + 3);
     expect(screen.getByLabelText('Inbox notifications')).toBeVisible();
     expect(screen.getByLabelText('Email notifications')).toBeVisible();
     expect(screen.getByLabelText('Slack DM notifications')).toBeVisible();
@@ -134,7 +134,7 @@ describe('NotificationChannels', () => {
     await user.click(screen.getByLabelText('Customize Email'));
 
     expect(screen.getAllByRole('switch')).toHaveLength(
-      VISIBLE_CHANNELS.length + 2 + NOTIFICATION_TYPES.length,
+      VISIBLE_CHANNELS.length + 3 + NOTIFICATION_TYPES.length,
     );
     expect(screen.getByLabelText('Email for Mention')).toHaveAttribute('data-state', 'checked');
     expect(screen.queryByLabelText('Push for Mention')).toBeNull();
@@ -498,6 +498,7 @@ describe('NotificationChannels', () => {
     await user.click(screen.getByLabelText('Customize Inbox'));
     await user.click(screen.getByLabelText('Inbox for Mention'));
     await user.click(screen.getByLabelText('Quiet hours'));
+    await user.click(screen.getByLabelText('Weekly email report'));
     await user.click(screen.getByRole('button', { name: 'Save preferences' }));
 
     await waitFor(() => {
@@ -509,6 +510,7 @@ describe('NotificationChannels', () => {
       quietHoursStart: string;
       quietHoursEnd: string;
       urgentBypassEnabled: boolean;
+      digestEnabled: boolean;
     };
 
     expect(body.preferences).toHaveLength(
@@ -516,6 +518,7 @@ describe('NotificationChannels', () => {
     );
     expect(body.preferences.some((entry) => entry.channel === 'slack')).toBe(false);
     expect(disabledAfterSave()).toEqual([channelTypeKey('inbox', 'mention')]);
+    expect(body.digestEnabled).toBe(false);
     expect(body.quietHoursEnabled).toBe(false);
     expect(body.quietHoursStart).toBe('18:00');
     expect(body.quietHoursEnd).toBe('09:00');

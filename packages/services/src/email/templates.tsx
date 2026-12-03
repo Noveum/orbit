@@ -1,3 +1,4 @@
+import { NOTIFICATION_TYPE_LABELS, type NotificationType } from '@orbit/shared/constants';
 import { Button, Link, Section, Text } from '@react-email/components';
 import { render } from '@react-email/render';
 import {
@@ -5,6 +6,7 @@ import {
   cardStyle,
   Layout,
   LinkLine,
+  mono,
   mutedStyle,
   palette,
   paragraphStyle,
@@ -88,8 +90,10 @@ const sectionTitleStyle = {
 
 function Excerpt({ text }: { readonly text: string }) {
   return (
-    <Section style={cardStyle}>
-      <Text style={{ ...paragraphStyle, margin: '0' }}>{text}</Text>
+    <Section className="tint" style={cardStyle}>
+      <Text className="ink" style={{ ...paragraphStyle, margin: '0' }}>
+        {text}
+      </Text>
     </Section>
   );
 }
@@ -98,14 +102,20 @@ export async function signInCodeEmail(props: SignInCodeProps): Promise<EmailCont
   const subject = 'Your Orbit sign in code';
   const html = await render(
     <Layout
+      category="Account access"
       preview={`${props.code} is your Orbit sign in code`}
       heading="Sign in to Orbit"
       footer={`This code was requested for ${props.email}. It expires in five minutes and can be used once.`}
     >
-      <Text style={paragraphStyle}>Enter this code to sign in. No password needed.</Text>
+      <Text className="ink" style={paragraphStyle}>
+        Enter this code to sign in. No password needed.
+      </Text>
       <Text
+        className="tint link"
         style={{
           ...cardStyle,
+          color: palette.accent,
+          fontFamily: mono,
           fontSize: '28px',
           fontWeight: 700,
           letterSpacing: '0.2em',
@@ -134,12 +144,15 @@ export async function resetPasswordEmail(props: ResetPasswordProps): Promise<Ema
   const subject = 'Reset your Orbit password';
   const html = await render(
     <Layout
+      category="Account security"
       preview="Reset your Orbit password"
       heading="Reset your password"
       footer={`This reset was requested for ${props.email}. It expires shortly and can be used once. If you did not ask for it, ignore this email.`}
     >
-      <Text style={paragraphStyle}>Click the button below to choose a new password.</Text>
-      <Button href={props.url} style={buttonStyle}>
+      <Text className="ink" style={paragraphStyle}>
+        Click the button below to choose a new password.
+      </Text>
+      <Button href={props.url} className="fill" style={buttonStyle}>
         Reset password
       </Button>
       <LinkLine url={props.url} />
@@ -162,11 +175,16 @@ export async function resetPasswordEmail(props: ResetPasswordProps): Promise<Ema
 export async function inviteEmail(props: InviteProps): Promise<EmailContent> {
   const subject = `${props.inviterName} invited you to ${props.organizationName} on Orbit`;
   const html = await render(
-    <Layout preview={subject} heading={`Join ${props.organizationName}`}>
-      <Text style={paragraphStyle}>
+    <Layout
+      category="Workspace invitation"
+      footer="This invitation was sent by a member of the workspace."
+      preview={subject}
+      heading={`Join ${props.organizationName}`}
+    >
+      <Text className="ink" style={paragraphStyle}>
         {props.inviterName} invited you to join {props.organizationName} on Orbit as a {props.role}.
       </Text>
-      <Button href={props.acceptUrl} style={buttonStyle}>
+      <Button href={props.acceptUrl} className="fill" style={buttonStyle}>
         Accept invitation
       </Button>
       <LinkLine url={props.acceptUrl} />
@@ -187,11 +205,13 @@ export async function inviteEmail(props: InviteProps): Promise<EmailContent> {
 export async function inviteAcceptedEmail(props: InviteAcceptedProps): Promise<EmailContent> {
   const subject = `${props.memberName} joined ${props.organizationName}`;
   const html = await render(
-    <Layout preview={subject} heading={subject}>
-      <Text style={paragraphStyle}>
+    <Layout category="Workspace membership" preview={subject} heading={subject}>
+      <Text className="ink" style={paragraphStyle}>
         {props.memberName} accepted your invitation and is now a member of {props.organizationName}.
       </Text>
-      <Text style={mutedStyle}>Say hello and point them at their first issue.</Text>
+      <Text className="muted" style={mutedStyle}>
+        Say hello and point them at their first issue.
+      </Text>
     </Layout>,
   );
   return {
@@ -205,11 +225,14 @@ export async function issueAssignedEmail(props: IssueAssignedProps): Promise<Ema
   const subject = `${props.issueIdentifier} ${props.issueTitle}`;
   const html = await render(
     <Layout
+      category="Issue assignment"
       preview={`${props.assignerName} assigned ${props.issueIdentifier} to you`}
       heading={subject}
     >
-      <Text style={paragraphStyle}>{props.assignerName} assigned this issue to you.</Text>
-      <Button href={props.url} style={buttonStyle}>
+      <Text className="ink" style={paragraphStyle}>
+        {props.assignerName} assigned this issue to you.
+      </Text>
+      <Button href={props.url} className="fill" style={buttonStyle}>
         Open {props.issueIdentifier}
       </Button>
       <LinkLine url={props.url} />
@@ -230,9 +253,9 @@ export async function issueAssignedEmail(props: IssueAssignedProps): Promise<Ema
 export async function mentionEmail(props: MentionProps): Promise<EmailContent> {
   const subject = `${props.actorName} mentioned you in ${props.context}`;
   const html = await render(
-    <Layout preview={subject} heading={subject}>
+    <Layout category="Mention" preview={subject} heading={subject}>
       <Excerpt text={props.excerpt} />
-      <Button href={props.url} style={buttonStyle}>
+      <Button href={props.url} className="fill" style={buttonStyle}>
         Open in Orbit
       </Button>
       <LinkLine url={props.url} />
@@ -248,10 +271,16 @@ export async function mentionEmail(props: MentionProps): Promise<EmailContent> {
 export async function commentEmail(props: CommentProps): Promise<EmailContent> {
   const subject = `${props.actorName} commented on ${props.issueIdentifier}`;
   const html = await render(
-    <Layout preview={subject} heading={`${props.issueIdentifier} ${props.issueTitle}`}>
-      <Text style={paragraphStyle}>{props.actorName} left a comment.</Text>
+    <Layout
+      category="Comment"
+      preview={subject}
+      heading={`${props.issueIdentifier} ${props.issueTitle}`}
+    >
+      <Text className="ink" style={paragraphStyle}>
+        {props.actorName} left a comment.
+      </Text>
       <Excerpt text={props.excerpt} />
-      <Button href={props.url} style={buttonStyle}>
+      <Button href={props.url} className="fill" style={buttonStyle}>
         Reply in Orbit
       </Button>
       <LinkLine url={props.url} />
@@ -273,17 +302,27 @@ export async function commentEmail(props: CommentProps): Promise<EmailContent> {
 export async function digestEmail(props: DigestProps): Promise<EmailContent> {
   const subject = `${props.organizationName} digest: ${props.period}`;
   const html = await render(
-    <Layout preview={subject} heading={subject} footer="Turn digests off in notification settings.">
+    <Layout
+      category="Digest"
+      preview={subject}
+      heading={subject}
+      footer="Turn digests off in notification settings."
+    >
       {props.sections.map((section) => (
         <Section key={section.title}>
-          <Text style={sectionTitleStyle}>{section.title}</Text>
+          <Text className="ink" style={sectionTitleStyle}>
+            {section.title}
+          </Text>
           {section.items.map((item) => (
             <Text key={item.url} style={{ ...paragraphStyle, margin: '0 0 8px' }}>
-              <Link href={item.url} style={{ color: palette.accent }}>
+              <Link className="link" href={item.url} style={{ color: palette.accent }}>
                 {item.title}
               </Link>
               {item.meta === undefined ? null : (
-                <span style={{ color: palette.muted }}> {item.meta}</span>
+                <span className="muted" style={{ color: palette.muted }}>
+                  {' '}
+                  {item.meta}
+                </span>
               )}
             </Text>
           ))}
@@ -301,4 +340,44 @@ export async function digestEmail(props: DigestProps): Promise<EmailContent> {
     lines.push('');
   }
   return { subject, html, text: lines.join('\n').trim() };
+}
+
+export async function notificationEmail(event: {
+  readonly title: string;
+  readonly body: string;
+  readonly type: string;
+  readonly url: string;
+}): Promise<EmailContent> {
+  const category = Object.hasOwn(NOTIFICATION_TYPE_LABELS, event.type)
+    ? NOTIFICATION_TYPE_LABELS[event.type as NotificationType]
+    : 'Workspace activity';
+  const settingsUrl = new URL('/settings/notifications', event.url).href;
+  const html = await render(
+    <Layout
+      category={category}
+      heading={event.title}
+      preview={event.body.slice(0, 140) || event.title}
+      footer={
+        <Link className="link" style={{ color: palette.accent }} href={settingsUrl}>
+          Manage notification settings
+        </Link>
+      }
+    >
+      {event.body && (
+        <Section className="tint" style={cardStyle}>
+          <Text className="ink" style={{ ...paragraphStyle, margin: 0, whiteSpace: 'pre-wrap' }}>
+            {event.body}
+          </Text>
+        </Section>
+      )}
+      <Button className="fill" style={buttonStyle} href={event.url}>
+        Open in Orbit
+      </Button>
+    </Layout>,
+  );
+  return {
+    subject: event.title,
+    html,
+    text: [event.title, event.body, event.url].filter(Boolean).join('\n\n'),
+  };
 }

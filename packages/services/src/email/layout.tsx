@@ -13,105 +13,147 @@ import {
 import type { ReactNode } from 'react';
 
 export const palette = {
-  accent: '#5A63C8',
-  accentSoft: '#EEF0FB',
-  text: '#111214',
-  muted: '#6B7280',
-  border: '#E4E4E8',
-  surface: '#FFFFFF',
-  canvas: '#F5F5F7',
+  accent: '#4d57bd',
+  accentSoft: '#e6e8fa',
+  text: '#1c1f27',
+  muted: '#4b5060',
+  border: '#d8dbe1',
+  surface: '#ffffff',
+  canvas: '#f4f5f7',
+  contrast: '#ffffff',
 } as const;
 
-const bodyStyle = {
-  backgroundColor: palette.canvas,
-  color: palette.text,
-  fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif",
-  margin: '0',
-  padding: '24px 12px',
-};
+const dark = {
+  accent: '#7b83eb',
+  accentSoft: '#1e2140',
+  text: '#e4e4e6',
+  muted: '#8a8f98',
+  border: '#26262a',
+  surface: '#0f1011',
+  canvas: '#060607',
+  contrast: '#08080a',
+} as const;
 
-const containerStyle = {
-  backgroundColor: palette.surface,
-  border: `1px solid ${palette.border}`,
-  borderRadius: '12px',
-  margin: '0 auto',
-  maxWidth: '560px',
-  padding: '32px',
-  width: '100%',
-};
-
-const brandStyle = {
-  color: palette.accent,
-  fontSize: '14px',
-  fontWeight: 700,
-  letterSpacing: '0.08em',
-  margin: '0 0 24px',
-  textTransform: 'uppercase' as const,
-};
-
-const headingStyle = {
-  color: palette.text,
-  fontSize: '22px',
-  fontWeight: 600,
-  lineHeight: '1.3',
-  margin: '0 0 12px',
-};
+const theme = `
+@media (prefers-color-scheme: dark) {
+  .canvas, .canvas > table > tbody > tr > td { background-color: ${dark.canvas} !important; }
+  .sheet { background-color: ${dark.surface} !important; }
+  .ink { color: ${dark.text} !important; }
+  .muted { color: ${dark.muted} !important; }
+  .rule { border-color: ${dark.border} !important; }
+  .tint { background-color: ${dark.accentSoft} !important; }
+  .link { color: ${dark.accent} !important; }
+  .fill { background-color: ${dark.accent} !important; color: ${dark.contrast} !important; }
+}
+@media (max-width: 480px) { .pad { padding: 22px 18px !important; } .canvas > table > tbody > tr > td { padding: 12px 6px !important; } }
+`;
 
 export const paragraphStyle = {
   color: palette.text,
   fontSize: '15px',
-  lineHeight: '1.6',
-  margin: '0 0 16px',
+  lineHeight: '1.55',
+  margin: '0 0 18px',
 };
-
-export const mutedStyle = {
-  color: palette.muted,
-  fontSize: '13px',
-  lineHeight: '1.6',
-  margin: '0',
-};
-
+export const mutedStyle = { color: palette.muted, fontSize: '13px', lineHeight: '1.5', margin: 0 };
 export const buttonStyle = {
   backgroundColor: palette.accent,
-  borderRadius: '8px',
-  color: '#FFFFFF',
-  display: 'inline-block',
-  fontSize: '15px',
+  borderRadius: '6px',
+  color: palette.contrast,
+  fontSize: '14px',
   fontWeight: 600,
-  padding: '12px 20px',
+  padding: '11px 17px',
   textDecoration: 'none',
 };
-
 export const cardStyle = {
   backgroundColor: palette.accentSoft,
-  borderRadius: '10px',
+  borderRadius: '8px',
   margin: '0 0 20px',
-  padding: '16px',
+  padding: '18px',
 };
+export const mono = "'SFMono-Regular', Consolas, 'Liberation Mono', monospace";
 
-const hrStyle = { borderColor: palette.border, margin: '28px 0 16px' };
-
-export interface LayoutProps {
+export function Layout({
+  preview,
+  heading,
+  category,
+  children,
+  footer,
+}: {
   readonly preview: string;
   readonly heading: string;
+  readonly category: string;
   readonly children: ReactNode;
-  readonly footer?: string;
-}
-
-export function Layout({ preview, heading, children, footer }: LayoutProps) {
+  readonly footer?: ReactNode;
+}) {
   return (
     <Html lang="en">
-      <Head />
+      <Head>
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="color-scheme" content="light dark" />
+        <meta name="supported-color-schemes" content="light dark" />
+        <style>{theme}</style>
+      </Head>
       <Preview>{preview}</Preview>
-      <Body style={bodyStyle}>
-        <Container style={containerStyle}>
-          <Text style={brandStyle}>Orbit</Text>
-          <Heading style={headingStyle}>{heading}</Heading>
-          <Section>{children}</Section>
-          <Hr style={hrStyle} />
-          <Text style={mutedStyle}>
-            {footer ?? 'You are receiving this because of your Orbit notification settings.'}
-          </Text>
+      <Body
+        className="canvas"
+        style={{
+          backgroundColor: palette.canvas,
+          margin: 0,
+          padding: '32px 12px',
+          fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif",
+        }}
+      >
+        <Container
+          className="sheet rule"
+          style={{
+            maxWidth: '600px',
+            backgroundColor: palette.surface,
+            border: `1px solid ${palette.border}`,
+            borderRadius: '12px',
+            overflow: 'hidden',
+            tableLayout: 'fixed',
+            overflowWrap: 'anywhere',
+          }}
+        >
+          <Section className="pad" style={{ padding: '30px 32px' }}>
+            <Text
+              className="ink"
+              style={{
+                color: palette.text,
+                fontSize: '19px',
+                fontWeight: 700,
+                letterSpacing: '-0.7px',
+                margin: 0,
+              }}
+            >
+              <span aria-hidden="true" className="link" style={{ color: palette.accent }}>
+                ◉{' '}
+              </span>
+              Orbit
+              <span className="muted" style={{ ...mutedStyle, fontWeight: 400, letterSpacing: 0 }}>
+                　/　{category}
+              </span>
+            </Text>
+            <Hr className="rule" style={{ borderColor: palette.border, margin: '16px 0 24px' }} />
+            <Heading
+              className="ink"
+              style={{
+                color: palette.text,
+                fontSize: '27px',
+                fontWeight: 600,
+                letterSpacing: '-0.8px',
+                lineHeight: '1.2',
+                margin: '0 0 14px',
+              }}
+            >
+              {heading}
+            </Heading>
+            {children}
+            <Hr className="rule" style={{ borderColor: palette.border, margin: '26px 0 14px' }} />
+            <Text className="muted" style={mutedStyle}>
+              {footer ?? 'You receive these updates through your Orbit notification settings.'}
+            </Text>
+          </Section>
         </Container>
       </Body>
     </Html>
@@ -120,9 +162,9 @@ export function Layout({ preview, heading, children, footer }: LayoutProps) {
 
 export function LinkLine({ url }: { readonly url: string }) {
   return (
-    <Text style={mutedStyle}>
-      Or paste this link into your browser:{' '}
-      <Link href={url} style={{ color: palette.accent }}>
+    <Text className="muted" style={{ ...mutedStyle, marginTop: '16px' }}>
+      Or use this link:{' '}
+      <Link className="link" href={url} style={{ color: palette.accent, wordBreak: 'break-all' }}>
         {url}
       </Link>
     </Text>

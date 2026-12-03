@@ -26,6 +26,7 @@ export const notificationEmailPayloadSchema = z.object({
   to: z.string().email().max(254),
   subject: notificationTitleSchema,
   text: z.string().min(1).max(120_000),
+  html: z.string().min(1).optional(),
 });
 
 export const notificationResendResponseSchema = z.object({ id: z.string().min(1) });

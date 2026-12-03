@@ -95,6 +95,7 @@ export interface NotificationChannelsProps {
   readonly urgentBypassEnabled: boolean;
   readonly slackDm: SlackDmAvailability;
   readonly emailEnabled?: boolean;
+  readonly digestEnabled?: boolean;
 }
 
 export function NotificationChannels(props: NotificationChannelsProps) {
@@ -102,6 +103,7 @@ export function NotificationChannels(props: NotificationChannelsProps) {
     props.slackDm === 'disabled' ? NON_SLACK_NOTIFICATION_CHANNELS : SLACK_DM_NOTIFICATION_CHANNELS;
   const [disabled, setDisabled] = useState<ReadonlySet<string>>(() => new Set(props.disabledKeys));
   const [openChannel, setOpenChannel] = useState<NotificationChannel | null>(null);
+  const [digestEnabled, setDigestEnabled] = useState(props.digestEnabled ?? true);
   const [quietHoursEnabled, setQuietHoursEnabled] = useState(props.quietHoursEnabled);
   const [quietHoursStart, setQuietHoursStart] = useState(props.quietHoursStart);
   const [quietHoursEnd, setQuietHoursEnd] = useState(props.quietHoursEnd);
@@ -213,6 +215,7 @@ export function NotificationChannels(props: NotificationChannelsProps) {
         method: 'PUT',
         body: {
           preferences,
+          digestEnabled,
           quietHoursEnabled,
           quietHoursStart,
           quietHoursEnd,
@@ -350,6 +353,24 @@ export function NotificationChannels(props: NotificationChannelsProps) {
       )}
 
       <div className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4">
+        <label
+          htmlFor="weekly-report"
+          className="flex items-center justify-between gap-3 border-border border-b pb-3"
+        >
+          <span className="flex flex-col">
+            <span className="font-medium text-dense text-text">Weekly email report</span>
+            <span className="text-muted text-xs">
+              Monday's team progress, project status and your upcoming assignments.
+            </span>
+          </span>
+          <Switch
+            id="weekly-report"
+            checked={digestEnabled}
+            disabled={props.emailEnabled === false}
+            onCheckedChange={edit(setDigestEnabled)}
+            aria-label="Weekly email report"
+          />
+        </label>
         <label htmlFor="quiet-hours" className="flex items-center justify-between gap-3">
           <span className="flex flex-col">
             <span className="font-medium text-dense text-text">Quiet hours</span>

@@ -595,13 +595,13 @@ async function recipientEmail(
     };
   }
   if (event === undefined) return { error: 'recipient_event_unavailable', email: null };
+  const { notificationEmail } = await import('../email/templates.tsx');
   return {
     error: null,
     email: notificationEmailPayloadSchema.parse({
       from: process.env['EMAIL_FROM'] ?? '',
       to: recipient.email,
-      subject: event.title,
-      text: `${event.body}\n\n${absoluteNotificationUrl(event.url)}`,
+      ...(await notificationEmail({ ...event, url: absoluteNotificationUrl(event.url) })),
     }),
   };
 }

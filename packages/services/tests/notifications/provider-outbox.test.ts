@@ -744,6 +744,7 @@ describe('durable notification provider delivery', () => {
         }),
       ).toBe(1);
       expect(bodies).toHaveLength(2);
+      expect(JSON.parse(bodies[0] ?? '{}').html).toContain('Manage notification settings');
       expect(bodies[0]).toBe(bodies[1]);
       expect(keys[0]).toBe(keys[1]);
       const [delivery] = await tx
