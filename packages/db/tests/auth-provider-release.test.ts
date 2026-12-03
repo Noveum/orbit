@@ -39,13 +39,24 @@ async function connection<T>(database: string, run: (sql: postgres.Sql) => Promi
   }
 }
 
+const SCRATCH_RELEASE_TIMEOUT_MS = 5000;
+const SCRATCH_RELEASE_POLL_MS = 50;
+
+async function scratchSessions(sql: postgres.Sql): Promise<number> {
+  const [active] = await sql<
+    { count: number }[]
+  >`select count(*)::int as count from pg_stat_activity where datname=${scratch}`;
+  return active?.count ?? 0;
+}
+
 async function dropScratch(): Promise<void> {
   await connection('postgres', async (sql) => {
-    const [active] = await sql<
-      { count: number }[]
-    >`select count(*)::int as count from pg_stat_activity where datname=${scratch}`;
-    if (active?.count !== 0)
-      throw new Error('The owned auth release scratch database is still in use.');
+    const deadline = Date.now() + SCRATCH_RELEASE_TIMEOUT_MS;
+    while ((await scratchSessions(sql)) !== 0) {
+      if (Date.now() >= deadline)
+        throw new Error('The owned auth release scratch database is still in use.');
+      await Bun.sleep(SCRATCH_RELEASE_POLL_MS);
+    }
     await sql.unsafe(`drop database if exists "${scratch}"`);
   });
 }
