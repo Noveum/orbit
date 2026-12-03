@@ -1,8 +1,8 @@
 const WAITS_FOR_A_DESCRIPTION_UNLESS_EVERY_VALUE_IS_A_NUMBER =
-  "if (!oids[i] && values[i] !== null && !(typeof values[i] === 'number' && isFinite(values[i])))";
+  "if (!oids[i] && values[i] !== null && !(seen && typeof values[i] === 'number' && isFinite(values[i])))";
 
 const BINDS_TEXT_WITHOUT_WAITING_WHEN_TYPES_ARE_NOT_FETCHED =
-  "if (!oids[i] && values[i] !== null && !(typeof values[i] === 'number' && isFinite(values[i])) && !(typeof values[i] === 'string' && options.fetch_types === false))";
+  "if (!oids[i] && values[i] !== null && !(seen && typeof values[i] === 'number' && isFinite(values[i])) && !(typeof values[i] === 'string' && options.fetch_types === false))";
 
 export const DRIVER_CONNECTION_MODULE = /\/postgres\/src\/connection\.js$/;
 
