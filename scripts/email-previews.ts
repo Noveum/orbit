@@ -6,7 +6,7 @@ import {
   type NotificationType,
 } from '@orbit/shared/constants';
 import { docUrl, issueCommentUrl, workspaceEmailUrl } from '@orbit/shared/utils';
-import { parseHTML } from 'linkedom';
+import { NodeFilter, parseHTML } from 'linkedom';
 import {
   commentEmail,
   digestEmail,
@@ -362,10 +362,13 @@ for (const { id, label, group, content } of previews) {
   }
   await writeFile(resolve(output, `${id}.html`), html);
   const { document } = parseHTML(html);
+  const comments = document.createTreeWalker(document.body, NodeFilter.SHOW_COMMENT);
+  for (let node = comments.nextNode(); node; node = comments.nextNode())
+    node.parentNode?.removeChild(node);
   theme = document.querySelector('style')?.textContent ?? '';
   const cards = groups.get(group) ?? [];
   cards.push(
-    `<article id="${id}"><h3>${label}</h3><div class="canvas">${document.body.innerHTML.replace(/<!--.*?-->/gs, '')}</div></article>`,
+    `<article id="${id}"><h3>${label}</h3><div class="canvas">${document.body.innerHTML}</div></article>`,
   );
   groups.set(group, cards);
 }
