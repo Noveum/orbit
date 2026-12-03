@@ -484,6 +484,7 @@ const ORDER_READERS: Record<
   priority: { descending: false, read: (issue) => (issue.priority === 0 ? 5 : issue.priority) },
   created: { descending: true, read: (issue) => issue.createdAt },
   updated: { descending: true, read: (issue) => issue.updatedAt },
+  completed: { descending: true, read: (issue) => issue.completedAt ?? issue.updatedAt },
   due: { descending: false, read: (issue) => issue.dueDate ?? '9999-12-31' },
   estimate: { descending: false, read: (issue) => issue.estimate ?? 9999 },
   title: { descending: false, read: (issue) => issue.title.toLowerCase() },

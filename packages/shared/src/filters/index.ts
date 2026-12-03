@@ -376,6 +376,7 @@ export const ISSUE_ORDERINGS = [
   'priority',
   'created',
   'updated',
+  'completed',
   'due',
   'estimate',
   'title',
@@ -388,6 +389,7 @@ export const ISSUE_ORDERING_LABELS: Record<IssueOrdering, string> = {
   priority: 'Priority',
   created: 'Created',
   updated: 'Updated',
+  completed: 'Completed',
   due: 'Due date',
   estimate: 'Estimate',
   title: 'Title',
@@ -447,7 +449,7 @@ export const displayOptionsSchema = z.object({
   showSubIssues: z.boolean().default(true),
   showEmptyGroups: z.boolean().nullable().default(null),
   showCompleted: z.enum(COMPLETED_WINDOWS).default('all'),
-  sortDoneByUpdated: z.boolean().default(true),
+  sortDoneByCompleted: z.boolean().default(true),
   properties: z.array(z.enum(DISPLAY_PROPERTIES)).default([...DISPLAY_PROPERTIES]),
 });
 
@@ -476,7 +478,7 @@ export function defaultDisplayOptions(_layout: ViewLayout): DisplayOptions {
     showSubIssues: true,
     showEmptyGroups: null,
     showCompleted: 'all',
-    sortDoneByUpdated: true,
+    sortDoneByCompleted: true,
     properties: [...DEFAULT_DISPLAY_PROPERTIES],
   };
 }
@@ -484,10 +486,10 @@ export function defaultDisplayOptions(_layout: ViewLayout): DisplayOptions {
 export function groupOrdering(
   ordering: IssueOrdering,
   category: string | null,
-  sortDoneByUpdated: boolean,
+  sortDoneByCompleted: boolean,
 ): IssueOrdering {
-  return ordering === 'manual' && sortDoneByUpdated && category === 'completed'
-    ? 'updated'
+  return ordering === 'manual' && sortDoneByCompleted && category === 'completed'
+    ? 'completed'
     : ordering;
 }
 

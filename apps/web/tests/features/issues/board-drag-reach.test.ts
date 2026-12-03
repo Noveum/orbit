@@ -497,7 +497,7 @@ describe('identifying the authoritative drop target', () => {
     const held = issue('held');
     const first = issue('first', { stateId: 'done', sortOrder: 1024 });
     const target = issue('target', { stateId: 'done', sortOrder: 2048 });
-    const done = { ...group('done', [first, target]), ordering: 'updated' as const };
+    const done = { ...group('done', [first, target]), ordering: 'completed' as const };
 
     const snapshot = dragTargetSnapshotFor([done], held, 'target', 'state', undefined, true);
 
