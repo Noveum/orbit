@@ -1,6 +1,8 @@
 import { and, asc, count, eq, isNull, type SQL, schema, sql } from '@orbit/db';
 import type { WeeklyList, WeeklyReport } from '@orbit/services/email';
+import { displayStatus, emailIssue, emailIssueFields } from '@orbit/services/email/issue-summary';
 import { assertCan, type Principal } from '@orbit/shared/policy';
+import { issueUrl, workspaceEmailUrl } from '@orbit/shared/utils';
 import { issueFilterSchema } from '@orbit/shared/validators';
 import { completionAttributionPerson } from '../analytics/person-attribution.ts';
 import type { Executor } from '../internal.ts';
@@ -9,7 +11,8 @@ import { buildIssueWhere } from '../work/issue-query.ts';
 import { visibleProjectFilter } from '../work/project-service.ts';
 
 const { issue, workflowState, project } = schema;
-const limit = 8;
+const assignmentLimit = 4;
+const projectLimit = 5;
 
 export interface ReportCalendar {
   monday: string;
@@ -58,33 +61,36 @@ export async function buildWeeklyReport(
       ),
     )
     .groupBy(sql`1`);
+  const label = (date: string, options: Intl.DateTimeFormatOptions) =>
+    new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { ...options, timeZone: 'UTC' });
+  const dateStyle = { month: 'short', day: 'numeric' } as const;
+  const accessibleProject = and(
+    eq(project.organizationId, principal.organizationId),
+    isNull(project.archivedAt),
+    visibleProjectFilter(principal),
+  );
+  const link = (path: string) => workspaceEmailUrl(appUrl, principal.organizationId, path);
   const total = sql<number>`count(*) over ()`.mapWith(Number);
   const nextMonday = addDays(monday, 7);
   async function assignments(bucket: SQL): Promise<WeeklyList> {
     const rows = await database
       .select({
-        title: issue.title,
-        id: issue.identifier,
-        due: issue.dueDate,
-        state: workflowState.name,
+        ...emailIssueFields,
         total,
       })
       .from(issue)
       .innerJoin(workflowState, eq(workflowState.id, issue.stateId))
+      .leftJoin(project, and(eq(project.id, issue.projectId), accessibleProject))
       .where(and(assigned, open, bucket))
       .orderBy(
         asc(issue.dueDate),
         sql`nullif(${issue.priority},0) asc nulls last`,
         asc(issue.identifier),
       )
-      .limit(limit);
+      .limit(assignmentLimit);
     return {
       total: rows[0]?.total ?? 0,
-      rows: rows.map((row) => ({
-        title: `${row.id} · ${row.title}`,
-        meta: [row.state, row.due === null ? 'No due date' : `Due ${row.due}`].join(' · '),
-        url: new URL(`/issue/${encodeURIComponent(row.id)}`, appUrl).href,
-      })),
+      rows: rows.map((row) => emailIssue(row, link(issueUrl(row.identifier)))),
     };
   }
   const counts = database
@@ -105,6 +111,7 @@ export async function buildWeeklyReport(
     .as('project_counts');
   const projects = database
     .select({
+      total,
       name: project.name,
       slug: project.slug,
       status: project.status,
@@ -116,19 +123,15 @@ export async function buildWeeklyReport(
     })
     .from(project)
     .leftJoin(counts, eq(counts.projectId, project.id))
-    .where(
-      and(
-        eq(project.organizationId, principal.organizationId),
-        isNull(project.archivedAt),
-        visibleProjectFilter(principal),
-      ),
-    )
+    .where(accessibleProject)
     .orderBy(
       sql`case when ${project.status} in ('completed','canceled') then 1 else 0 end`,
+      sql`case when ${project.health} = 'off_track' then 0 when ${project.health} = 'at_risk' then 1 when ${project.targetDate} < ${today} then 2 when coalesce(${counts.overdue},0) > 0 then 3 else 4 end`,
       asc(project.targetDate),
       asc(project.name),
       asc(project.id),
-    );
+    )
+    .limit(projectLimit);
   const [burn, projectRows, overdue, upcoming, other] = await Promise.all([
     daily,
     projects,
@@ -136,12 +139,12 @@ export async function buildWeeklyReport(
     assignments(sql`${issue.dueDate} >= ${today} and ${issue.dueDate} < ${nextMonday}`),
     assignments(sql`(${issue.dueDate} is null or ${issue.dueDate} >= ${nextMonday})`),
   ]);
-  const label = (date: string, options: Intl.DateTimeFormatOptions) =>
-    new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { ...options, timeZone: 'UTC' });
-  const dateStyle = { month: 'short', day: 'numeric' } as const;
   return {
     workspace,
-    appUrl,
+    settingsUrl: link('/settings/notifications'),
+    issuesUrl: link('/my-issues'),
+    projectsUrl: link('/projects'),
+    projectTotal: projectRows[0]?.total ?? 0,
     period: `${label(start, dateStyle)} – ${label(addDays(monday, -1), { ...dateStyle, year: 'numeric' })} · ${timezone}`,
     personalPoints: burn.reduce((sum, row) => sum + row.personalPoints, 0),
     days: Array.from({ length: 7 }, (_, offset) => {
@@ -158,16 +161,16 @@ export async function buildWeeklyReport(
     assigned: other,
     projects: projectRows.map((row) => ({
       title: row.name,
-      url: new URL(`/projects/${encodeURIComponent(row.slug)}`, appUrl).href,
+      url: link(`/projects/${encodeURIComponent(row.slug)}`),
       scope: row.scope,
       overdue: row.overdue,
       done: row.done,
       meta: [
-        row.status.replaceAll('_', ' '),
-        row.health.replaceAll('_', ' '),
+        displayStatus(row.status),
+        displayStatus(row.health),
         ...(row.target
           ? [
-              `${row.target < today && !['completed', 'canceled'].includes(row.status) ? 'Past target' : 'Target'} ${row.target}`,
+              `${row.target < today && !['completed', 'canceled'].includes(row.status) ? 'Past target' : 'Target'} ${label(row.target, dateStyle)}`,
             ]
           : []),
       ].join(' · '),

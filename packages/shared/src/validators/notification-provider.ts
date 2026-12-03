@@ -29,6 +29,13 @@ export const notificationEmailPayloadSchema = z.object({
   html: z.string().min(1).optional(),
 });
 
+export const storedNotificationEmailSchema = notificationEmailPayloadSchema.extend({
+  relatedSubjects: z
+    .array(z.object({ subjectType: z.enum(['issue', 'project']), subjectId: z.string().min(1) }))
+    .max(2)
+    .optional(),
+});
+
 export const notificationResendResponseSchema = z.object({ id: z.string().min(1) });
 
 export const notificationSlackNamespaceSchema = z.object({

@@ -1,5 +1,6 @@
 import {
   Body,
+  Column,
   Container,
   Head,
   Heading,
@@ -7,6 +8,7 @@ import {
   Html,
   Link,
   Preview,
+  Row,
   Section,
   Text,
 } from '@react-email/components';
@@ -127,31 +129,40 @@ export function Layout({
           }}
         >
           <Section className="pad" style={{ padding: '30px 32px' }}>
-            <Text
-              className="ink"
-              style={{
-                color: palette.text,
-                fontSize: '19px',
-                fontWeight: 700,
-                letterSpacing: '-0.7px',
-                margin: 0,
-              }}
-            >
-              <span aria-hidden="true" className="link" style={{ color: palette.accent }}>
-                ◉{' '}
-              </span>
-              Orbit
-              <span className="muted" style={{ ...mutedStyle, padding: '0 8px' }}>
-                {' '}
-                /{' '}
-              </span>
-              <span
-                className={tone}
-                style={{ ...mutedStyle, color: palette[tone], fontWeight: 500, letterSpacing: 0 }}
-              >
-                {category}
-              </span>
-            </Text>
+            <Row>
+              <Column align="left" style={{ verticalAlign: 'middle', width: '40%' }}>
+                <Text
+                  className="ink"
+                  style={{
+                    color: palette.text,
+                    fontSize: '19px',
+                    lineHeight: '24px',
+                    fontWeight: 700,
+                    letterSpacing: '-0.7px',
+                    margin: 0,
+                  }}
+                >
+                  <span aria-hidden="true" className="link" style={{ color: palette.accent }}>
+                    ◉{' '}
+                  </span>
+                  Orbit
+                </Text>
+              </Column>
+              <Column align="right" style={{ verticalAlign: 'middle' }}>
+                <Text
+                  className={tone}
+                  style={{
+                    ...mutedStyle,
+                    color: palette[tone],
+                    fontWeight: 500,
+                    fontSize: '12px',
+                    textAlign: 'right',
+                  }}
+                >
+                  {category}
+                </Text>
+              </Column>
+            </Row>
             <Hr className="rule" style={{ borderColor: palette.border, margin: '16px 0 24px' }} />
             <Heading
               className="ink"

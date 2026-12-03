@@ -26,24 +26,36 @@ it('delivers one scoped Monday report with local-day burn, projects and distinct
   for (let i = 1; i <= 8; i++) {
     await createProject(workspace.admin, {
       name: `Visible project ${i}`,
+      health: i === 8 ? 'off_track' : 'on_track',
       teamIds: [workspace.teamId],
     });
   }
   const { team } = await createTeam(workspace.admin, { name: 'Private', key: 'PVT' });
-  await createProject(workspace.admin, { name: 'Restricted project', teamIds: [team.id] });
+  const hidden = await createProject(workspace.admin, {
+    name: 'Restricted project',
+    teamIds: [team.id],
+  });
   await createIssue(workspace.admin, { teamId: team.id, title: 'Restricted task' });
   for (const [title, dueDate] of [
     ['Late handoff', '2026-11-29'],
     ['Monday review', '2026-11-30'],
     ['Write release notes', null],
   ] as const) {
-    await createIssue(workspace.admin, {
+    const assigned = await createIssue(workspace.admin, {
       teamId: workspace.teamId,
       projectId: project.id,
       title,
+      description: 'Verify **rollback** before release.',
+      estimate: 3,
+      priority: 2,
       dueDate,
       assigneeId: recipient.user.id,
     });
+    if (!dueDate)
+      await db
+        .update(schema.issue)
+        .set({ projectId: hidden.project.id, estimate: 0 })
+        .where(eq(schema.issue.id, assigned.issue.id));
   }
   const { issue } = await createIssue(workspace.admin, {
     teamId: workspace.teamId,
@@ -78,7 +90,7 @@ it('delivers one scoped Monday report with local-day burn, projects and distinct
   expect(message?.text).toContain('5 points completed');
   expect(message?.html).toContain('Your contribution was');
   expect(message?.text).toMatch(/contribution was\s+5 points/);
-  expect(message?.text).toMatch(/1 of 4 issues complete\s*·\s*1 overdue/);
+  expect(message?.text).toMatch(/1 of 3 issues complete\s*·\s*1 overdue/);
   expect(message?.text).toContain('Late handoff');
   expect(message?.text).toContain('Monday review');
   expect(message?.text).toContain('Write release notes');
@@ -86,7 +98,16 @@ it('delivers one scoped Monday report with local-day burn, projects and distinct
   expect(message?.html).toContain('Due this week (1)');
   expect(message?.html).toContain('Your other assignments (1)');
   expect(message?.html).toContain('Team projects (9)');
+  expect(message?.text).toContain('Showing 5 of 9');
   expect(message?.text).toContain('Visible project 8');
+  expect(message?.text).not.toContain('Visible project 7');
+  expect(message?.text).toContain('Verify rollback before release.');
+  expect(message?.text).toContain('High · 3 points');
+  expect(message?.text).toContain('High · 0 points');
+  expect(message?.text).toContain('Launch · Backlog');
+  expect(message?.html).toContain(`/open/${workspace.admin.organizationId}?next=%2Fissue%2F`);
+  expect(message?.attachments?.[0]?.content.slice(0, 8)).toBe('iVBORw0K');
+  expect(message?.html).toContain(`cid:${message?.attachments?.[0]?.contentId}`);
   expect(message?.html).not.toContain('Restricted');
   expect(await deliverWeeklyReports(at, transport)).toEqual({ delivered: 0, failed: 0 });
 });

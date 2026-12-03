@@ -5,6 +5,8 @@ import {
   NOTIFICATION_TYPES,
   type NotificationType,
 } from '@orbit/shared/constants';
+import { docUrl, issueCommentUrl, workspaceEmailUrl } from '@orbit/shared/utils';
+import { parseHTML } from 'linkedom';
 import {
   commentEmail,
   digestEmail,
@@ -22,10 +24,14 @@ import { type WeeklyReport, weeklyEmail } from '../packages/services/src/email/w
 const output = resolve(process.argv[2] ?? 'extras/email-previews');
 const base = 'https://orbit.example';
 const workspace = 'Northstar';
+const link = (path: string) => workspaceEmailUrl(base, 'northstar-sample', path);
+const commentPath = issueCommentUrl('ENG-142', '019b1a70-de00-7000-8000-000000000042');
+const docPath = docUrl('019b1a70-de00-7000-8000-000000000031');
+const pullPath = '/pulls/019b1a70-de00-7000-8000-000000000046';
 const issue = {
   issueIdentifier: 'ENG-142',
   issueTitle: 'Finish the workspace switcher',
-  url: `${base}/issue/ENG-142`,
+  url: link('/issue/ENG-142'),
 };
 const actorName = 'Maya Chen';
 const email = 'ada@example.com';
@@ -34,7 +40,10 @@ const excerpt =
 const report: WeeklyReport = {
   workspace,
   personalPoints: 8,
-  appUrl: base,
+  settingsUrl: link('/settings/notifications'),
+  issuesUrl: link('/my-issues'),
+  projectsUrl: link('/projects'),
+  projectTotal: 2,
   period: 'Nov 23 – Nov 29, 2026 · Asia/Kolkata',
   days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((label, i) => ({
     label,
@@ -45,9 +54,14 @@ const report: WeeklyReport = {
     total: 1,
     rows: [
       {
-        title: 'ENG-128 · Review the migration checklist',
-        meta: 'In review · Due 2026-11-27',
-        url: `${base}/issue/ENG-128`,
+        title: 'Review the migration checklist',
+        identifier: 'ENG-128',
+        description:
+          'Verify the rollback steps against a fresh workspace before the release window.',
+        due: 'Due Nov 27, 2026',
+        meta: 'In review · High · 2 points',
+        project: 'Workspace switcher · In progress',
+        url: link('/issue/ENG-128'),
       },
     ],
   },
@@ -55,14 +69,23 @@ const report: WeeklyReport = {
     total: 2,
     rows: [
       {
-        title: 'ENG-142 · Finish the workspace switcher',
-        meta: 'In progress · Due 2026-12-01',
-        url: issue.url,
+        title: 'Finish the workspace switcher',
+        identifier: 'ENG-142',
+        description:
+          'Restore the last active team and keep keyboard focus on the newly selected workspace.',
+        due: 'Due Dec 1, 2026',
+        meta: 'In progress · High · 5 points',
+        project: 'Workspace switcher · In progress',
+        url: link('/issue/ENG-142'),
       },
       {
-        title: 'DES-31 · Validate keyboard navigation',
-        meta: 'Todo · Due 2026-12-03',
-        url: `${base}/issue/DES-31`,
+        title: 'Validate keyboard navigation',
+        identifier: 'DES-31',
+        description: 'Walk through the first-run flow with the keyboard and record any focus gaps.',
+        due: 'Due Dec 3, 2026',
+        meta: 'Todo · Medium · 3 points',
+        project: 'Keyboard navigation · Planned',
+        url: link('/issue/DES-31'),
       },
     ],
   },
@@ -70,28 +93,32 @@ const report: WeeklyReport = {
     total: 1,
     rows: [
       {
-        title: 'ENG-155 · Document the handoff',
-        meta: 'Backlog · No due date',
-        url: `${base}/issue/ENG-155`,
+        title: 'Document the handoff',
+        identifier: 'ENG-155',
+        description: 'Capture the release owner, sign-off criteria and remaining follow-ups.',
+        due: 'No due date',
+        meta: 'Backlog · Low · Unestimated',
+        project: null,
+        url: link('/issue/ENG-155'),
       },
     ],
   },
   projects: [
     {
-      title: 'Workspace switcher',
-      meta: 'In progress · On track · Target 2026-12-04',
-      scope: 16,
-      overdue: 1,
-      done: 12,
-      url: `${base}/projects/workspace-switcher`,
-    },
-    {
       title: 'Keyboard navigation',
-      meta: 'In progress · At risk · Target 2026-12-11',
+      meta: 'Planned · At risk · Target Dec 11',
       scope: 10,
       overdue: 2,
       done: 4,
-      url: `${base}/projects/keyboard-navigation`,
+      url: link('/projects/keyboard-navigation'),
+    },
+    {
+      title: 'Workspace switcher',
+      meta: 'In progress · On track · Target Dec 4',
+      scope: 16,
+      overdue: 1,
+      done: 12,
+      url: link('/projects/workspace-switcher'),
     },
   ],
 };
@@ -136,6 +163,73 @@ async function add(group: string, id: string, label: string, content: Promise<Em
 }
 
 await add('Weekly report', 'weekly', 'Weekly report', weeklyEmail(report));
+await add(
+  'Weekly report',
+  'weekly-portfolio',
+  'Large workspace',
+  weeklyEmail({
+    ...report,
+    projectTotal: 148,
+    projects: [
+      {
+        title: 'Data retention rollout',
+        meta: 'In progress · Off track · Past target Nov 24',
+        scope: 65,
+        done: 27,
+        overdue: 8,
+        url: link('/projects/data-retention'),
+      },
+      {
+        title: 'Identity migration',
+        meta: 'In progress · At risk · Target Dec 2',
+        scope: 38,
+        done: 23,
+        overdue: 4,
+        url: link('/projects/identity-migration'),
+      },
+      {
+        title: 'Keyboard navigation',
+        meta: 'Planned · At risk · Target Dec 11',
+        scope: 10,
+        done: 4,
+        overdue: 2,
+        url: link('/projects/keyboard-navigation'),
+      },
+      {
+        title: 'Workspace switcher',
+        meta: 'In progress · On track · Target Dec 4',
+        scope: 16,
+        done: 12,
+        overdue: 1,
+        url: link('/projects/workspace-switcher'),
+      },
+      {
+        title: 'Workspace permissions and cross-team reporting',
+        meta: 'In progress · On track · Target Dec 14',
+        scope: 29,
+        done: 19,
+        overdue: 0,
+        url: link('/projects/workspace-permissions'),
+      },
+    ],
+    upcoming: {
+      total: 32,
+      rows: [
+        ...report.upcoming.rows,
+        ...report.assigned.rows.map((row) => ({ ...row, due: 'Due Dec 4, 2026' })),
+        ...report.overdue.rows.map((row) => ({
+          ...row,
+          identifier: 'ENG-194',
+          title: 'Approve the cross-team release plan',
+          due: 'Due Dec 5, 2026',
+          url: link('/issue/ENG-194'),
+        })),
+      ],
+    },
+    overdue: { total: 1, rows: report.overdue.rows },
+    assigned: { total: 0, rows: [] },
+  }),
+);
 const empty = { total: 0, rows: [] };
 await add(
   'Weekly report',
@@ -145,6 +239,7 @@ await add(
     ...report,
     personalPoints: 0,
     days: report.days.map((day) => ({ ...day, issues: 0, points: 0 })),
+    projectTotal: 0,
     projects: [],
     upcoming: empty,
     assigned: empty,
@@ -156,7 +251,10 @@ await add(
   'Transactional',
   'password-reset',
   'Password reset',
-  resetPasswordEmail({ email, url: `${base}/reset-password/sample` }),
+  resetPasswordEmail({
+    email,
+    url: `${base}/api/auth/reset-password/sample?callbackURL=%2Freset-password`,
+  }),
 );
 await add(
   'Transactional',
@@ -169,13 +267,47 @@ await add(
     acceptUrl: `${base}/invite/sample`,
   }),
 );
+const destinations = {
+  issue_assigned: '/issue/ENG-142',
+  issue_unassigned: '/issue/ENG-142',
+  issue_priority_changed: '/issue/ENG-142',
+  issue_status_changed: '/issue/ENG-142',
+  comment_created: commentPath,
+  comment_replied: commentPath,
+  mention: commentPath,
+  reaction: commentPath,
+  subscription_activity: '/issue/ENG-142',
+  document_changed: docPath,
+  doc_access_requested: docPath,
+  doc_access_granted: docPath,
+  project_update: '/projects/workspace-switcher',
+  project_stale: '/projects/workspace-switcher',
+  reminder_due: '/issue/ENG-142',
+  triage_added: '/issue/ENG-142',
+  member_joined: '/settings/members',
+  invite_accepted: '/settings/members',
+  pr_review_requested: pullPath,
+  pr_comment: pullPath,
+  pr_review_submitted: pullPath,
+  pr_approved: pullPath,
+  pr_merged: pullPath,
+  pr_closed: '/pulls/019b1a70-de00-7000-8000-000000000047',
+  pr_checks_failed: pullPath,
+} satisfies Record<NotificationType, string>;
 for (const type of NOTIFICATION_TYPES) {
   const [title, body] = events[type];
   await add(
     'Live notifications',
     type,
     NOTIFICATION_TYPE_LABELS[type],
-    notificationEmail({ type, title, body, url: `${base}/inbox` }),
+    notificationEmail({
+      type,
+      title,
+      body,
+      issue: destinations[type].startsWith('/issue/') ? (report.upcoming.rows[0] ?? null) : null,
+      url: link(destinations[type]),
+      settingsUrl: link('/settings/notifications'),
+    }),
   );
 }
 await add(
@@ -194,13 +326,13 @@ await add(
   'Additional templates',
   'mention-template',
   'Mention excerpt',
-  mentionEmail({ actorName, context: 'ENG-142', excerpt, url: issue.url }),
+  mentionEmail({ actorName, context: 'ENG-142', excerpt, url: link(commentPath) }),
 );
 await add(
   'Additional templates',
   'comment-template',
   'Issue comment',
-  commentEmail({ ...issue, actorName, excerpt }),
+  commentEmail({ ...issue, actorName, excerpt, url: link(commentPath) }),
 );
 await add(
   'Additional templates',
@@ -218,35 +350,45 @@ await add(
   }),
 );
 await mkdir(output, { recursive: true });
-for (const preview of previews)
-  await writeFile(resolve(output, `${preview.id}.html`), preview.content.html);
-const options = [...new Set(previews.map((p) => p.group))]
+const groups = new Map<string, string[]>();
+let theme = '';
+for (const { id, label, group, content } of previews) {
+  let html = content.html;
+  for (const attachment of content.attachments ?? []) {
+    html = html.replaceAll(
+      `cid:${attachment.contentId}`,
+      `data:${attachment.contentType};base64,${attachment.content}`,
+    );
+  }
+  await writeFile(resolve(output, `${id}.html`), html);
+  const { document } = parseHTML(html);
+  theme = document.querySelector('style')?.textContent ?? '';
+  const cards = groups.get(group) ?? [];
+  cards.push(
+    `<article id="${id}"><h3>${label}</h3><div class="canvas">${document.body.innerHTML.replace(/<!--.*?-->/gs, '')}</div></article>`,
+  );
+  groups.set(group, cards);
+}
+const groupId = (group: string) => group.toLowerCase().replaceAll(' ', '-');
+const sections = [...groups]
   .map(
-    (group) =>
-      `<optgroup label="${group}">${previews
-        .filter((p) => p.group === group)
-        .map((p) => `<option value="${p.id}.html">${p.label}</option>`)
-        .join('')}</optgroup>`,
+    ([group, cards]) =>
+      `<section id="group-${groupId(group)}"><h2>${group} <small>${cards.length}</small></h2>${cards.join('')}</section>`,
   )
+  .join('');
+const navigation = [...groups.keys()]
+  .map((group) => `<a href="#group-${groupId(group)}">${group}</a>`)
   .join('');
 await writeFile(
   resolve(output, 'index.html'),
-  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Orbit email previews</title><style>
-*{box-sizing:border-box}body{margin:0;background:#f4f5f7;color:#1c1f27;font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}header{background:#fff;padding:12px 20px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;border-bottom:1px solid #d8dbe1}h1{font-size:16px;margin:0 auto 0 0}label{display:flex;align-items:center;gap:6px}select,a{font:inherit;padding:6px;color:#343a47}iframe{display:block;width:100%;height:calc(100dvh - 60px);border:0}body:has(#theme option[value=dark]:checked) iframe{color-scheme:dark}body:has(#theme option[value=light]:checked) iframe{color-scheme:light}@media(max-width:600px){iframe{height:calc(100dvh - 105px)}}
-</style></head><body><header><h1>Orbit email previews</h1><label>Email <select id="mail">${options}</select></label><label>Theme <select id="theme"><option value="light">Light</option><option value="dark">Dark</option></select></label><a href="weekly.html" id="open">Open HTML</a></header><iframe title="Rendered email" id="preview" src="weekly.html"></iframe><script>
-const emails=${JSON.stringify(Object.fromEntries(previews.map((p) => [`${p.id}.html`, p.content.html]))).replaceAll('<', '\\u003c')};
-const mail=document.getElementById('mail');
-const theme=document.getElementById('theme');
-const openEmail=document.getElementById('open');
-function showEmail(){
-  const query=theme.value==='dark'?'all':'not all';
-  document.getElementById('preview').srcdoc=emails[mail.value].replace('@media (prefers-color-scheme: dark)', ['@media',query].join(' '));
-  URL.revokeObjectURL(openEmail.href);
-  openEmail.href=URL.createObjectURL(new Blob([emails[mail.value]],{type:'text/html'}));
-}
-mail.addEventListener('change',showEmail);
-theme.addEventListener('change',showEmail);
-showEmail();
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Orbit email previews</title><style id="email-theme">${theme}</style><style>
+:root{color-scheme:light;--page:#f4f5f7;--ink:#1c1f27;--dim:#525965;--line:#d8dbe1;--accent:#4d57bd;--sheet:white}html[data-theme=dark]{color-scheme:dark;--page:#060607;--ink:#e4e4e6;--dim:#a0a4af;--line:#303136;--accent:#a2aaff;--sheet:#111214}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}.catalog{max-width:880px;margin:auto;padding:24px clamp(14px,4vw,48px) 80px}.mast,.catalog nav{display:flex;align-items:center;flex-wrap:wrap;gap:10px 20px}.mast{justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:18px}.brand{font-size:17px;font-weight:650}.brand b{color:var(--accent)}.catalog button{color:var(--ink);font:inherit;background:var(--sheet);border:1px solid var(--line);border-radius:6px;padding:5px 12px;cursor:pointer}.intro h1{font-size:clamp(32px,5vw,48px);line-height:1.1;letter-spacing:-.04em;margin:36px 0 8px}.intro p,.catalog h2 small{color:var(--dim)}.catalog nav{margin:22px 0 40px}.catalog nav a{color:var(--accent)}.catalog section>h2{font-size:24px;letter-spacing:-.03em;border-bottom:1px solid var(--line);padding-bottom:8px;margin:36px 0 14px}.catalog h2 small{font-size:14px;font-weight:500}.catalog article{margin:0 auto 28px}.catalog article>h3{width:min(600px,100%);margin:20px auto 0;font-size:15px;color:var(--dim)}.catalog .canvas>table>tbody>tr>td{padding:12px 0!important}.catalog dialog{max-width:min(440px,80vw);border:1px solid var(--line);border-radius:10px;color:var(--ink);background:var(--sheet)}dialog::backdrop{background:#15152280}dialog code{display:block;overflow-wrap:anywhere;font-size:13px;padding:10px 0 18px}
+</style></head><body><main class="catalog"><header class="mast"><span class="brand"><b>◉</b> Orbit</span><button id="theme" type="button">Dark theme</button></header><div class="intro"><h1>Email previews</h1><p>${previews.length} sample emails. Select an email link to inspect its destination.</p></div><nav aria-label="Email groups">${navigation}</nav>${sections}<dialog aria-labelledby="link-label"><form method="dialog"><h2 id="link-label">Sample destination</h2><p id="workspace-path"></p><code></code><button type="submit">Close</button></form></dialog></main><script>
+const sheet=document.getElementById('email-theme'),source=sheet.textContent,control=document.getElementById('theme');
+function setTheme(dark){document.documentElement.dataset.theme=dark?'dark':'light';sheet.textContent=source.replace('@media (prefers-color-scheme: dark)','@media '+(dark?'all':'not all'));control.textContent=dark?'Light theme':'Dark theme';}
+setTheme(matchMedia('(prefers-color-scheme: dark)').matches);control.addEventListener('click',()=>setTheme(document.documentElement.dataset.theme!=='dark'));
+const dialog=document.querySelector('dialog');document.addEventListener('click',event=>{const link=event.target.closest('article a');if(!link)return;event.preventDefault();const url=new URL(link.href);dialog.querySelector('code').textContent=url.href;dialog.querySelector('p').textContent=url.searchParams.has('next')?'Opens '+url.searchParams.get('next')+' in Northstar.':'This example uses a sample invitation or account token.';dialog.showModal();});
 </script></body></html>`,
 );
 console.log(`Rendered ${previews.length} emails to ${output}`);

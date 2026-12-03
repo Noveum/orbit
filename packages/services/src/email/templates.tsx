@@ -1,6 +1,7 @@
 import { NOTIFICATION_TYPE_LABELS, type NotificationType } from '@orbit/shared/constants';
 import { Button, Link, Section, Text } from '@react-email/components';
 import { render } from '@react-email/render';
+import { type EmailIssue, IssueSummary } from './issue-summary.tsx';
 import {
   buttonStyle,
   cardStyle,
@@ -11,8 +12,10 @@ import {
   palette,
   paragraphStyle,
 } from './layout.tsx';
+import type { EmailMessage } from './transports.ts';
 
 export interface EmailContent {
+  readonly attachments?: EmailMessage['attachments'];
   readonly subject: string;
   readonly html: string;
   readonly text: string;
@@ -353,6 +356,8 @@ const eventTones = new Map<string, 'success' | 'warning' | 'danger'>([
 ]);
 
 export async function notificationEmail(event: {
+  readonly settingsUrl: string;
+  readonly issue?: EmailIssue | null;
   readonly title: string;
   readonly body: string;
   readonly type: string;
@@ -361,7 +366,6 @@ export async function notificationEmail(event: {
   const category = Object.hasOwn(NOTIFICATION_TYPE_LABELS, event.type)
     ? NOTIFICATION_TYPE_LABELS[event.type as NotificationType]
     : 'Workspace activity';
-  const settingsUrl = new URL('/settings/notifications', event.url).href;
   const html = await render(
     <Layout
       category={category}
@@ -369,18 +373,19 @@ export async function notificationEmail(event: {
       heading={event.title}
       preview={event.body.slice(0, 140) || event.title}
       footer={
-        <Link className="link" style={{ color: palette.accent }} href={settingsUrl}>
+        <Link className="link" style={{ color: palette.accent }} href={event.settingsUrl}>
           Manage notification settings
         </Link>
       }
     >
-      {event.body && (
+      {event.body && event.body !== event.issue?.title && (
         <Section className="tint" style={cardStyle}>
           <Text className="ink" style={{ ...paragraphStyle, margin: 0, whiteSpace: 'pre-wrap' }}>
             {event.body}
           </Text>
         </Section>
       )}
+      {event.issue && <IssueSummary row={event.issue} />}
       <Button className="fill" style={buttonStyle} href={event.url}>
         Open in Orbit
       </Button>
@@ -389,6 +394,22 @@ export async function notificationEmail(event: {
   return {
     subject: event.title,
     html,
-    text: [event.title, event.body, event.url].filter(Boolean).join('\n\n'),
+    text: [
+      event.title,
+      event.body,
+      ...(event.issue
+        ? [
+            event.issue.title,
+            event.issue.description,
+            event.issue.due,
+            event.issue.meta,
+            event.issue.project,
+          ]
+        : []),
+      event.url,
+      event.settingsUrl,
+    ]
+      .filter(Boolean)
+      .join('\n\n'),
   };
 }

@@ -124,6 +124,14 @@ export function docCommentAnchorId(commentId: string): string {
   return `doc-comment-${commentId}`;
 }
 
+export function workspaceEmailUrl(appUrl: string, workspace: string, destination: string): string {
+  const target = new URL(destination, appUrl);
+  if (target.origin !== new URL(appUrl).origin) return target.href;
+  const link = new URL(`/open/${encodeURIComponent(workspace)}`, appUrl);
+  link.searchParams.set('next', target.pathname + target.search + target.hash);
+  return link.href;
+}
+
 export function issueUrl(identifier: string): string {
   return `/issue/${identifier}`;
 }

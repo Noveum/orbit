@@ -708,6 +708,89 @@ describe('durable notification provider delivery', () => {
     });
   });
 
+  it('renders issue details and preserves the comment anchor in the recipient workspace', async () => {
+    await withRollback(async (tx) => {
+      const fixture = await seedProviders(tx, 0);
+      const { organizationId, userId, projectId } = fixture;
+      const teamId = randomUUIDv7();
+      const stateId = randomUUIDv7();
+      const issueId = randomUUIDv7();
+      await tx
+        .insert(schema.team)
+        .values({ id: teamId, organizationId, key: 'DEV', name: 'Development' });
+      await tx.insert(schema.teamMember).values({ id: randomUUIDv7(), teamId, userId });
+      await tx.insert(schema.workflowState).values({
+        id: stateId,
+        organizationId,
+        teamId,
+        name: 'In review',
+        category: 'started',
+        color: '#999999',
+      });
+      await tx.insert(schema.issue).values({
+        id: issueId,
+        organizationId,
+        teamId,
+        stateId,
+        projectId,
+        number: 12,
+        identifier: 'DEV-12',
+        title: 'Fix navigation',
+        description: 'Keep **keyboard** focus in the list.',
+        estimate: 2,
+        priority: 2,
+      });
+      await notifyMany(tx, [
+        {
+          organizationId,
+          userIds: [userId],
+          type: 'mention',
+          reason: 'mentioned',
+          entityType: 'issue',
+          entityId: issueId,
+          title: 'You were mentioned',
+          body: 'Ready for review',
+          url: '/issue/DEV-12#comment-example',
+          actor: { type: 'system', id: 'orbit', name: 'Orbit' },
+          source: {
+            sourceEventKey: `email:${issueId}`,
+            subjectType: 'issue',
+            subjectKey: `orbit-issue:${issueId}:activity`,
+            occurredAt: new Date(),
+            payload: { subjectId: issueId },
+          },
+        },
+      ]);
+      let now = new Date();
+      const messages: string[] = [];
+      const fetch = fakeFetch((_url, init) => {
+        messages.push(String(init?.body));
+        throw new Error('Uncertain acceptance');
+      });
+      const options = { ...worker(fixture, fetch, ['email']), now: () => now };
+      expect(await deliverNotificationProviders(tx, options)).toBe(0);
+      const body = JSON.parse(messages[0] ?? '{}');
+      expect(body.relatedSubjects).toBeUndefined();
+      expect(body.text).toContain('Keep keyboard focus in the list.');
+      expect(body.text).toContain('In review · High · 2 points');
+      expect(body.html).toContain('Review project · Backlog');
+      expect(body.html).toContain(
+        `/open/${organizationId}?next=%2Fissue%2FDEV-12%23comment-example`,
+      );
+      expect(body.html).toContain(`/open/${organizationId}?next=%2Fsettings%2Fnotifications`);
+      const privateTeam = randomUUIDv7();
+      await tx
+        .insert(schema.team)
+        .values({ id: privateTeam, organizationId, key: 'SEC', name: 'Restricted' });
+      await tx
+        .insert(schema.projectTeam)
+        .values({ id: randomUUIDv7(), projectId, teamId: privateTeam });
+      now = new Date(now.getTime() + 31_000);
+      expect(await deliverNotificationProviders(tx, options)).toBe(0);
+      expect(messages).toHaveLength(1);
+    });
+  });
+
   it('retries Resend with the same encrypted immutable payload and idempotency key', async () => {
     await withRollback(async (tx) => {
       const fixture = await seedProviders(tx);
