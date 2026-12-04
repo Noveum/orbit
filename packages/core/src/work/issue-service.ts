@@ -2464,6 +2464,12 @@ const ORDERINGS: Record<OrderKey, IssueListOrdering> = {
     cast: 'timestamptz',
     read: (row) => row.updatedAt.toISOString(),
   },
+  completed: {
+    expression: sql`coalesce(${schema.issue.completedAt}, ${schema.issue.updatedAt})`,
+    descending: true,
+    cast: 'timestamptz',
+    read: (row) => (row.completedAt ?? row.updatedAt).toISOString(),
+  },
   due: {
     expression: sql`coalesce(${schema.issue.dueDate}, '9999-12-31')`,
     descending: false,
@@ -2799,7 +2805,7 @@ export const BOARD_GROUP_LIMIT = 60;
 const boardSchema = issueListSchema.extend({
   groupBy: z.enum(BOARD_GROUP_PROPERTIES).default('state'),
   perGroup: z.coerce.number().int().min(1).max(100).default(BOARD_COLUMN_LIMIT),
-  sortDoneByUpdated: booleanFlag(false),
+  sortDoneByCompleted: booleanFlag(false),
 });
 
 export interface BoardGroup {
@@ -2885,8 +2891,8 @@ export async function listBoardGroups(
     .limit(BOARD_GROUP_LIMIT + 1);
 
   const totals = counted.slice(0, BOARD_GROUP_LIMIT);
-  const doneByUpdated =
-    filter.sortDoneByUpdated && filter.groupBy === 'state' && filter.orderBy === 'manual'
+  const doneByCompleted =
+    filter.sortDoneByCompleted && filter.groupBy === 'state' && filter.orderBy === 'manual'
       ? new Set(
           await completedStateIds(
             principal.organizationId,
@@ -2894,7 +2900,8 @@ export async function listBoardGroups(
           ),
         )
       : new Set<string>();
-  const orderOf = (key: string): OrderKey => (doneByUpdated.has(key) ? 'updated' : filter.orderBy);
+  const orderOf = (key: string): OrderKey =>
+    doneByCompleted.has(key) ? 'completed' : filter.orderBy;
 
   const ranked = db
     .select({
@@ -2902,7 +2909,7 @@ export async function listBoardGroups(
       groupKey: sql<string | null>`${column}::text`.as('group_key'),
       seat: sql<number>`row_number() over (
         partition by ${column}
-        order by ${seatOrderWithOverride(ORDERINGS[filter.orderBy], ORDERINGS.updated, [...doneByUpdated])}
+        order by ${seatOrderWithOverride(ORDERINGS[filter.orderBy], ORDERINGS.completed, [...doneByCompleted])}
       )`.as('seat'),
     })
     .from(schema.issue)

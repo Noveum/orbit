@@ -153,7 +153,7 @@ export function issueActorGroupKey(issue: Issue, role: 'creator' | 'assignee'): 
 export interface GroupOptions {
   readonly showEmptyGroups: boolean;
   readonly ordering: IssueOrdering;
-  readonly sortDoneByUpdated?: boolean;
+  readonly sortDoneByCompleted?: boolean;
   readonly subGroupBy?: GroupByField;
   readonly totals?: Readonly<Record<string, number>> | undefined;
   readonly remap?: ReadonlyMap<string, string> | undefined;
@@ -275,7 +275,7 @@ export function groupIssues(
     const ordering = groupOrdering(
       options.ordering,
       definition.category,
-      options.sortDoneByUpdated ?? false,
+      options.sortDoneByCompleted ?? false,
     );
     const sorted = ordered(rows, options.ordering, ordering);
     const subGroups =
