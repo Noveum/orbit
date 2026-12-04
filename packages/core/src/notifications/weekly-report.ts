@@ -146,7 +146,7 @@ export async function buildWeeklyReport(
     workspace,
     sprints: sprints.map((sprint) => ({
       ...sprint,
-      url: link(`/sprints?sprint=${sprint.number}&tab=insights`),
+      url: link(`/sprints?sprint=${sprint.number}&tab=insights&measure=points`),
     })),
     settingsUrl: link('/settings/notifications#email-subscriptions'),
     issuesUrl: link('/my-issues'),

@@ -40,7 +40,7 @@ it('keeps a full report readable with and without the chart attachment', async (
     sprints: [12, 13].map((number) => ({
       name: `Sprint ${number}`,
       number,
-      url: `${base}/sprints?sprint=${number}&tab=insights`,
+      url: `${base}/sprints?sprint=${number}&tab=insights&measure=points`,
       days: Array.from({ length: 14 }, (_, i) => ({
         date: `2026-11-${10 + i}`,
         calendarDay: i + 1,

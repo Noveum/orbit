@@ -338,7 +338,7 @@ it('includes the active sprint series and filters restricted work', async () => 
     'weekly-burn@orbit',
     'sprint-80@orbit',
   ]);
-  expect(mail?.html).toContain('sprint%3D80%26tab%3Dinsights');
+  expect(mail?.html).toContain('sprint%3D80%26tab%3Dinsights%26measure%3Dpoints');
 });
 
 it('stops replay before provider deduplication expires and respects a later unsubscribe', async () => {

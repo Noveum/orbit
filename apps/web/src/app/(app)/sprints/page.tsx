@@ -26,14 +26,10 @@ import { rowHover } from '@/lib/interaction.ts';
 export const metadata: Metadata = { title: 'Sprints' };
 
 interface PageProps {
-  readonly searchParams: Promise<{ tab?: string; sprint?: string }>;
+  readonly searchParams: Promise<{ tab?: string; sprint?: string; measure?: string }>;
 }
 
 const SPRINT_NUMBER = /^[1-9][0-9]{0,8}$/;
-const sprintAnalyticsQuery = analyticsQuerySchema.parse({
-  lens: 'sprints',
-  range: { preset: 'active_sprint' },
-});
 
 function sprintNumber(value: string | undefined): number | null {
   return value !== undefined && SPRINT_NUMBER.test(value) ? Number(value) : null;
@@ -43,7 +39,12 @@ export default async function SprintsPage({ searchParams }: PageProps) {
   const { principal } = await pageContext();
   const canManage = can(principal, 'cycle:manage');
 
-  const { tab, sprint: wanted } = await searchParams;
+  const { tab, sprint: wanted, measure } = await searchParams;
+  const sprintAnalyticsQuery = analyticsQuerySchema.parse({
+    lens: 'sprints',
+    range: { preset: 'active_sprint' },
+    measure: analyticsQuerySchema.shape.measure.catch('issues').parse(measure),
+  });
   const chosen = sprintNumber(wanted);
   const active = parseSprintTab(tab);
 

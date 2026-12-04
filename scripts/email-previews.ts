@@ -48,7 +48,7 @@ const report: WeeklyReport = {
     {
       number: 18,
       name: 'Sprint 18 · Workspace navigation',
-      url: link('/sprints?sprint=18&tab=insights'),
+      url: link('/sprints?sprint=18&tab=insights&measure=points'),
       days: Array.from({ length: 14 }, (_, index) => ({
         date: new Date(Date.UTC(2026, 10, 23 + index)).toISOString().slice(0, 10),
         calendarDay: index + 1,

@@ -28,6 +28,13 @@ test('email links retain the issue through sign-in and workspace switching', asy
   await page.getByRole('button', { name: 'Switch workspace' }).click();
   await expect(page).toHaveURL(BASE + destination);
   await expect(page.getByTestId('workspace-switcher')).toContainText('Orbit Demo');
+  const insights = '/sprints?sprint=12&tab=insights';
+  const chart = page.getByRole('application', { name: 'Sprint burn down' });
+  await page.goto(workspaceEmailUrl(BASE, 'org_orbit_demo', `${insights}&measure=points`));
+  await expect(chart).toContainText('Remaining points');
+  await page.goto(BASE + insights);
+  await expect(chart).toContainText('Remaining issues');
+
   await page.goto(workspaceEmailUrl(BASE, 'missing-workspace', destination));
   await expect(page.getByTestId('not-found')).toBeVisible();
   await expect(page).not.toHaveURL(BASE + destination);
