@@ -5,33 +5,7 @@ export interface NotificationGroup {
   readonly types: readonly NotificationType[];
 }
 
-export const NOTIFICATION_TYPE_LABELS: Record<NotificationType, string> = {
-  issue_assigned: 'Issue assigned',
-  issue_unassigned: 'Issue unassigned',
-  issue_status_changed: 'Status changed',
-  issue_priority_changed: 'Priority changed',
-  triage_added: 'Added to triage',
-  mention: 'Mention',
-  comment_created: 'New comment',
-  comment_replied: 'Reply to your comment',
-  reaction: 'Reaction',
-  document_changed: 'Document changed',
-  doc_access_requested: 'Document access requested',
-  doc_access_granted: 'Document access granted',
-  project_update: 'Project update',
-  project_stale: 'Project stale',
-  reminder_due: 'Reminder due',
-  subscription_activity: 'Activity you follow',
-  invite_accepted: 'Invite accepted',
-  member_joined: 'Member joined',
-  pr_review_requested: 'Review requested',
-  pr_comment: 'Pull request comment',
-  pr_review_submitted: 'Review submitted',
-  pr_approved: 'Pull request approved',
-  pr_merged: 'Pull request merged',
-  pr_closed: 'Pull request closed',
-  pr_checks_failed: 'Checks failed',
-};
+export { NOTIFICATION_TYPE_LABELS } from '@orbit/shared/constants';
 
 export const NOTIFICATION_GROUPS: readonly NotificationGroup[] = [
   {

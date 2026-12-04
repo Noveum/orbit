@@ -299,8 +299,29 @@
     {
       "idx": 42,
       "version": "7",
-      "when": 1795574573479,
-      "tag": "0042_right_hannibal_king",
+      "when": 1796294496111,
+      "tag": "0042_notification_email_budget",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796361487636,
+      "tag": "0043_weekly_delivery_leases",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796372685131,
+      "tag": "0044_developer_week_activity_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1796398390880,
+      "tag": "0045_right_hannibal_king",
       "breakpoints": true
     }
   ]

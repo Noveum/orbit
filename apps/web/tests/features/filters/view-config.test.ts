@@ -44,7 +44,7 @@ describe('view config url round trip', () => {
         showSubIssues: false,
         showEmptyGroups: true,
         showCompleted: 'week',
-        sortDoneByUpdated: false,
+        sortDoneByCompleted: false,
         properties: ['priority', 'assignee'],
       },
     };
@@ -98,7 +98,7 @@ describe('view config url round trip', () => {
         showSubIssues: false,
         showEmptyGroups: true,
         showCompleted: 'none',
-        sortDoneByUpdated: true,
+        sortDoneByCompleted: true,
         properties: ['identifier', 'status'],
       },
     };

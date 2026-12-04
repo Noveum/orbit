@@ -50,9 +50,9 @@ import {
 } from './legacy-access.ts';
 import {
   DEFAULT_SETTINGS,
-  disabledPreferenceIndex,
   isChannelEnabled,
   type NotificationSettings,
+  preferenceIndex,
 } from './preferences.ts';
 import { isWithinQuietHours, nextQuietHoursEnd, type QuietHours } from './quiet-hours.ts';
 
@@ -62,6 +62,7 @@ export * from './conversation-backfill.ts';
 export * from './conversation-deltas.ts';
 export * from './conversation-snooze.ts';
 export * from './conversations.ts';
+export * from './email-budget.ts';
 export * from './preferences.ts';
 export * from './provider-outbox.ts';
 export * from './quiet-hours.ts';
@@ -448,7 +449,7 @@ export async function notifyMany(
     slackEnabledEvents.length > 0
       ? await loadSlackDmEligibleRecipients(database, slackEnabledEvents, recipientIds)
       : new Map<string, ReadonlyMap<string, SlackDmDestination>>();
-  const disabled = disabledPreferenceIndex(
+  const preferences = preferenceIndex(
     await database
       .select({
         userId: notificationPreference.userId,
@@ -509,7 +510,7 @@ export async function notifyMany(
         event,
         recipient,
         settings.get(userId) ?? DEFAULT_SETTINGS,
-        disabled,
+        preferences,
         now,
         slackEnabled,
         slackDmEligibleRecipients.get(event.organizationId)?.get(userId) ?? null,
@@ -783,24 +784,24 @@ function planFor(
   event: ParsedEvent,
   recipient: Recipient,
   settings: NotificationSettings,
-  disabled: ReadonlySet<string>,
+  preferences: ReadonlyMap<string, boolean>,
   now: Date,
   slackFeatureEnabled: boolean,
   slackDmDestination: SlackDmDestination | null,
   sourceEventId: string | null,
 ): Plan | null {
-  const inboxEnabled = isChannelEnabled(disabled, recipient.id, 'inbox', event.type);
-  const emailEnabled = isChannelEnabled(disabled, recipient.id, 'email', event.type);
+  const inboxEnabled = isChannelEnabled(preferences, recipient.id, 'inbox', event.type);
+  const emailEnabled = isChannelEnabled(preferences, recipient.id, 'email', event.type);
   const personal = isPersonalNotification(event);
   const slackEnabled =
     slackFeatureEnabled &&
     !personal &&
-    isChannelEnabled(disabled, recipient.id, 'slack', event.type);
+    isChannelEnabled(preferences, recipient.id, 'slack', event.type);
   const slackDmEnabled =
     slackFeatureEnabled &&
     personal &&
     slackDmDestination !== null &&
-    isChannelEnabled(disabled, recipient.id, 'slack_dm', event.type);
+    isChannelEnabled(preferences, recipient.id, 'slack_dm', event.type);
   if (!(inboxEnabled || emailEnabled || slackEnabled || slackDmEnabled)) return null;
   const quietHours: QuietHours = {
     enabled: settings.quietHoursEnabled,

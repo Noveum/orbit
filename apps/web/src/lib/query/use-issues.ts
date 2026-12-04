@@ -290,14 +290,18 @@ export function seedBoardColumns(
   }
 }
 
-export function useBoardPage(column: BoardColumnKey, sortDoneByUpdated: boolean, enabled: boolean) {
+export function useBoardPage(
+  column: BoardColumnKey,
+  sortDoneByCompleted: boolean,
+  enabled: boolean,
+) {
   const client = useQueryClient();
   const search = boardSearch(
     column.query,
     column.groupBy,
     column.scope,
     undefined,
-    sortDoneByUpdated,
+    sortDoneByCompleted,
   );
 
   return useQuery({

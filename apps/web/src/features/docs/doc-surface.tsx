@@ -457,22 +457,22 @@ function ReadOnlyDoc({
   readonly projectName: string | null;
   readonly members: readonly Member[];
 }) {
-  if (isHtmlDoc(detail.doc.kind)) {
-    return <HtmlDocReader title={detail.doc.title} content={detail.doc.content} />;
-  }
-
   return (
     <div className="min-h-0 flex-1 scroll-smooth overflow-y-auto motion-reduce:scroll-auto">
-      <DocReader
-        doc={detail.doc}
-        contentHtml={detail.contentHtml}
-        attachments={detail.attachments}
-        author={detail.author}
-        followers={detail.followers}
-        collectionName={collectionName}
-        projectName={projectName}
-        backlinks={detail.backlinks}
-      />
+      {isHtmlDoc(detail.doc.kind) ? (
+        <HtmlDocReader title={detail.doc.title} content={detail.doc.content} />
+      ) : (
+        <DocReader
+          doc={detail.doc}
+          contentHtml={detail.contentHtml}
+          attachments={detail.attachments}
+          author={detail.author}
+          followers={detail.followers}
+          collectionName={collectionName}
+          projectName={projectName}
+          backlinks={detail.backlinks}
+        />
+      )}
       <DocComments docId={detail.doc.id} members={members} />
     </div>
   );

@@ -5,6 +5,8 @@ import {
   DUPLICATE_SIMILARITY_THRESHOLD,
   ISSUE_RELATION_TYPES,
   type IssueRelationType,
+  PRIORITY_LABELS,
+  type Priority,
   REBALANCE_THRESHOLD,
   SORT_ORDER_STEP,
 } from '@orbit/shared/constants';
@@ -54,6 +56,7 @@ import { dedupeAudience, restrictAudience, teamReaderIds } from '../notification
 import { newMentions, resolveHandles } from '../notifications/mentions.ts';
 import {
   issueSubscribersByIssue,
+  mentionPassage,
   NOTIFICATION_BODY_LIMIT,
   notifyRecipients,
 } from '../notifications/notify.ts';
@@ -546,6 +549,22 @@ interface IssueNotificationInput {
   readonly mentionHandles: readonly string[];
   readonly assigneeId: string | null;
   readonly statusName: string | null;
+  readonly unassignedUserId?: string | null;
+  readonly priorityChange?: { readonly userId: string; readonly previous: number } | null;
+}
+
+async function issueResponsibilityChanges(tx: Executor, previous: IssueRow, issue: IssueRow) {
+  const reassigned =
+    previous.assigneeId !== issue.assigneeId || previous.assigneeAgentId !== issue.assigneeAgentId;
+  const reprioritized = previous.priority !== issue.priority;
+  const recipient = reassigned || reprioritized ? await assignmentRecipient(tx, issue) : null;
+  const former = reassigned ? await assignmentRecipient(tx, previous) : null;
+  return {
+    assigneeId: reassigned ? recipient : null,
+    unassignedUserId: former === recipient ? null : former,
+    priorityChange:
+      reprioritized && recipient ? { userId: recipient, previous: previous.priority } : null,
+  };
 }
 
 function statusChangeGroups(entry: IssueNotificationInput, subscriberIds: readonly string[]) {
@@ -568,7 +587,11 @@ async function issueNotifications(
 ): Promise<SyncAction[]> {
   const relevant = entries.filter(
     (entry) =>
-      entry.mentionHandles.length > 0 || entry.assigneeId !== null || entry.statusName !== null,
+      entry.mentionHandles.length > 0 ||
+      entry.assigneeId !== null ||
+      entry.statusName !== null ||
+      entry.unassignedUserId != null ||
+      entry.priorityChange != null,
   );
   if (relevant.length === 0) return [];
 
@@ -594,6 +617,22 @@ async function issueNotifications(
           title: `Mentioned you in ${entry.issue.identifier}`,
           userIds: mentionsByEntry.get(entry.issue.id) ?? [],
         },
+        {
+          type: 'issue_unassigned' as const,
+          reason: 'assigned' as const,
+          title: `You are no longer assigned to ${entry.issue.identifier}`,
+          userIds: entry.unassignedUserId ? [entry.unassignedUserId] : [],
+        },
+        ...(entry.priorityChange
+          ? [
+              {
+                type: 'issue_priority_changed' as const,
+                reason: 'assigned' as const,
+                title: `${entry.issue.identifier} priority changed from ${PRIORITY_LABELS[entry.priorityChange.previous as Priority]} to ${PRIORITY_LABELS[entry.issue.priority as Priority]}`,
+                userIds: [entry.priorityChange.userId],
+              },
+            ]
+          : []),
         ...statusChangeGroups(entry, subscribers.get(entry.issue.id) ?? []),
       ],
       actor.type === 'user' ? [principal.userId] : [],
@@ -615,7 +654,10 @@ async function issueNotifications(
         entityId: entry.issue.id,
         userIds: [...group.userIds],
         title: group.title,
-        body: truncate(entry.issue.title, NOTIFICATION_BODY_LIMIT),
+        body:
+          group.type === 'mention'
+            ? mentionPassage(entry.issue.description, entry.mentionHandles)
+            : truncate(entry.issue.title, NOTIFICATION_BODY_LIMIT),
         url: issueUrl(entry.issue.identifier),
         priority: entry.issue.priority,
       });
@@ -705,7 +747,7 @@ async function updateNotificationInputs(
       mentionHandles: changed.has('description')
         ? newMentions(entry.current.description, issue.description)
         : [],
-      assigneeId: changed.has('assigneeId') ? await assignmentRecipient(tx, issue) : null,
+      ...(await issueResponsibilityChanges(tx, entry.current, issue)),
       statusName: changed.has('stateId') ? statusName : null,
     });
   }
@@ -2173,19 +2215,15 @@ async function moveNotifications(
     readonly state: { readonly id: string; readonly name: string };
   },
 ): Promise<SyncAction[]> {
-  const assigned =
-    move.issue.assigneeId !== move.current.assigneeId ||
-    move.issue.assigneeAgentId !== move.current.assigneeAgentId;
-  const changedState = move.state.id !== move.current.stateId;
-  if (!(assigned || changedState)) return [];
-  const assigneeId = assigned ? await assignmentRecipient(tx, move.issue) : null;
-  if (assigned) await subscribeToIssues(tx, [{ issueId: move.issue.id, userId: assigneeId }]);
+  const responsibility = await issueResponsibilityChanges(tx, move.current, move.issue);
+  if (responsibility.assigneeId !== null)
+    await subscribeToIssues(tx, [{ issueId: move.issue.id, userId: responsibility.assigneeId }]);
   return await issueNotifications(tx, principal, actor, [
     {
       issue: move.issue,
       mentionHandles: [],
-      assigneeId,
-      statusName: changedState ? move.state.name : null,
+      ...responsibility,
+      statusName: move.state.id === move.current.stateId ? null : move.state.name,
     },
   ]);
 }
@@ -2425,6 +2463,12 @@ const ORDERINGS: Record<OrderKey, IssueListOrdering> = {
     descending: true,
     cast: 'timestamptz',
     read: (row) => row.updatedAt.toISOString(),
+  },
+  completed: {
+    expression: sql`coalesce(${schema.issue.completedAt}, ${schema.issue.updatedAt})`,
+    descending: true,
+    cast: 'timestamptz',
+    read: (row) => (row.completedAt ?? row.updatedAt).toISOString(),
   },
   due: {
     expression: sql`coalesce(${schema.issue.dueDate}, '9999-12-31')`,
@@ -2761,7 +2805,7 @@ export const BOARD_GROUP_LIMIT = 60;
 const boardSchema = issueListSchema.extend({
   groupBy: z.enum(BOARD_GROUP_PROPERTIES).default('state'),
   perGroup: z.coerce.number().int().min(1).max(100).default(BOARD_COLUMN_LIMIT),
-  sortDoneByUpdated: booleanFlag(false),
+  sortDoneByCompleted: booleanFlag(false),
 });
 
 export interface BoardGroup {
@@ -2847,8 +2891,8 @@ export async function listBoardGroups(
     .limit(BOARD_GROUP_LIMIT + 1);
 
   const totals = counted.slice(0, BOARD_GROUP_LIMIT);
-  const doneByUpdated =
-    filter.sortDoneByUpdated && filter.groupBy === 'state' && filter.orderBy === 'manual'
+  const doneByCompleted =
+    filter.sortDoneByCompleted && filter.groupBy === 'state' && filter.orderBy === 'manual'
       ? new Set(
           await completedStateIds(
             principal.organizationId,
@@ -2856,7 +2900,8 @@ export async function listBoardGroups(
           ),
         )
       : new Set<string>();
-  const orderOf = (key: string): OrderKey => (doneByUpdated.has(key) ? 'updated' : filter.orderBy);
+  const orderOf = (key: string): OrderKey =>
+    doneByCompleted.has(key) ? 'completed' : filter.orderBy;
 
   const ranked = db
     .select({
@@ -2864,7 +2909,7 @@ export async function listBoardGroups(
       groupKey: sql<string | null>`${column}::text`.as('group_key'),
       seat: sql<number>`row_number() over (
         partition by ${column}
-        order by ${seatOrderWithOverride(ORDERINGS[filter.orderBy], ORDERINGS.updated, [...doneByUpdated])}
+        order by ${seatOrderWithOverride(ORDERINGS[filter.orderBy], ORDERINGS.completed, [...doneByCompleted])}
       )`.as('seat'),
     })
     .from(schema.issue)

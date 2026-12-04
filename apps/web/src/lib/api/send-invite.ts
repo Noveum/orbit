@@ -22,6 +22,7 @@ export async function sendInviteEmail(params: {
     organizationName: params.organizationName,
     inviterName: params.inviterName,
     role: params.invitation.role,
+    expiresAt: params.invitation.expiresAt,
     acceptUrl: inviteAcceptUrl(params.invitation.id),
   });
   await sendEmail(db, {

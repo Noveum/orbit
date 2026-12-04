@@ -688,6 +688,18 @@ export const notificationPreference = pgTable(
   ],
 );
 
+export const notificationEmailReservation = pgTable(
+  'notification_email_reservation',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    deliveryKey: text('delivery_key').notNull(),
+    reservedAt: timestamp('reserved_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.deliveryKey] })],
+);
+
 export const notificationSetting = pgTable('notification_setting', {
   userId: text('user_id')
     .primaryKey()
@@ -708,6 +720,9 @@ export const emailDelivery = pgTable(
     subject: text('subject').notNull(),
     template: text('template').notNull(),
     status: text('status').notNull().default('queued'),
+    leaseToken: text('lease_token'),
+    leaseUntil: timestamp('lease_until', { withTimezone: true }),
+    firstAttemptAt: timestamp('first_attempt_at', { withTimezone: true }),
     providerId: text('provider_id'),
     error: text('error'),
     sentAt: timestamp('sent_at', { withTimezone: true }),

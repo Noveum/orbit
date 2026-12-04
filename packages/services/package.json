@@ -10,6 +10,8 @@
     "./storage": "./src/storage/index.ts",
     "./backup": "./src/backup/index.ts",
     "./backup/readiness": "./src/backup/readiness.ts",
+    "./email/recovery": "./src/email/recovery.ts",
+    "./email/issue-summary": "./src/email/issue-summary.tsx",
     "./email": "./src/email/index.ts",
     "./github": "./src/github/index.ts",
     "./notifications": "./src/notifications/index.ts",
@@ -23,13 +25,14 @@
     "test": "bun --env-file=../../.env test --timeout 20000"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1175.0",
-    "@aws-sdk/s3-request-presigner": "^3.1175.0",
+    "@aws-sdk/client-s3": "^3.1178.0",
+    "@aws-sdk/s3-request-presigner": "^3.1178.0",
     "@orbit/db": "workspace:*",
     "@orbit/shared": "workspace:*",
     "@react-email/components": "1.0.12",
     "@react-email/render": "2.3.1",
     "drizzle-orm": "0.45.4",
+    "fast-png": "^8.0.0",
     "ioredis": "^6.1.0",
     "linkedom": "0.18.15",
     "lowlight": "^3",
@@ -43,7 +46,7 @@
   },
   "devDependencies": {
     "@types/bun": "1.4.5",
-    "@types/react": "19.3.0",
+    "@types/react": "19.3.3",
     "react": "19.3.1",
     "typescript": "7.0.2"
   }

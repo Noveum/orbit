@@ -8,7 +8,14 @@ import {
   deliverPendingSlackDms,
   notifyRecipients,
 } from '../../src/notifications/notify.ts';
-import { resetDatabase } from '../../src/test-support.ts';
+import { addMember, createWorkspace, resetDatabase } from '../../src/test-support.ts';
+import {
+  bulkUpdateIssues,
+  createIssue,
+  moveIssue,
+  updateIssue,
+} from '../../src/work/issue-service.ts';
+import { createProject, postProjectUpdate, updateProject } from '../../src/work/project-service.ts';
 
 const previous = {
   APP_URL: process.env['APP_URL'],
@@ -101,6 +108,183 @@ async function seed() {
 }
 
 describe('global notification provider routing', () => {
+  it('emails issue priority and assignment changes only to the affected people', async () => {
+    const workspace = await createWorkspace();
+    const first = await addMember(workspace, 'member', { name: 'First Assignee' });
+    const second = await addMember(workspace, 'member', { name: 'Next Assignee' });
+    const { issue } = await createIssue(first.principal, {
+      teamId: workspace.teamId,
+      title: 'Keep keyboard focus',
+      priority: 3,
+    });
+    await db
+      .insert(schema.notificationSetting)
+      .values([first, second].map(({ user }) => ({ userId: user.id, quietHoursEnabled: false })));
+    await bulkUpdateIssues(workspace.admin, { issueIds: [issue.id], patch: { priority: 1 } });
+    await moveIssue(workspace.admin, issue.id, { assigneeId: second.user.id, priority: 2 });
+    await updateIssue(second.principal, issue.id, { priority: 3 });
+    await updateIssue(second.principal, issue.id, { assigneeId: null });
+    await updateIssue(workspace.admin, issue.id, { priority: 4 });
+    const messages: { to: string; subject: string; html: string }[] = [];
+    const fetch = ((_input: URL | RequestInfo, init?: RequestInit) => {
+      messages.push(JSON.parse(String(init?.body)));
+      return Promise.resolve(Response.json({ id: randomUUIDv7() }));
+    }) as typeof globalThis.fetch;
+    expect(await deliverPendingNotificationEmails(db, 100, fetch)).toBe(3);
+    expect(
+      messages
+        .filter((message) => message.to === first.user.email)
+        .map((message) => message.subject)
+        .sort(),
+    ).toEqual(
+      [
+        `${issue.identifier} priority changed from Medium to Urgent`,
+        `You are no longer assigned to ${issue.identifier}`,
+      ].sort(),
+    );
+    expect(
+      messages
+        .filter((message) => message.to === second.user.email)
+        .map((message) => message.subject),
+    ).toEqual([`Assigned you ${issue.identifier}`]);
+    for (const message of messages) expect(message.html).toContain('Keep keyboard focus');
+  });
+
+  it('emails project updates only to a different lead with current access', async () => {
+    const workspace = await createWorkspace();
+    const lead = await addMember(workspace, 'member', { name: 'Project Lead' });
+    const outside = await addMember(workspace, 'member', { name: 'Other Team', teamIds: [] });
+    const { project } = await createProject(workspace.admin, {
+      name: 'Keyboard navigation',
+      leadId: lead.user.id,
+      teamIds: [workspace.teamId],
+    });
+    await db
+      .insert(schema.notificationSetting)
+      .values({ userId: lead.user.id, quietHoursEnabled: false });
+    await postProjectUpdate(workspace.admin, project.id, {
+      health: 'at_risk',
+      body: 'Waiting on focus tests.',
+    });
+    await updateProject(workspace.admin, project.id, { leadId: outside.user.id });
+    await postProjectUpdate(workspace.admin, project.id, {
+      health: 'on_track',
+      body: 'Private follow-up.',
+    });
+    await updateProject(workspace.admin, project.id, { leadId: workspace.admin.userId });
+    await postProjectUpdate(workspace.admin, project.id, {
+      health: 'on_track',
+      body: 'Own update.',
+    });
+    const messages: { to: string; subject: string; text: string; html: string }[] = [];
+    const fetch = ((_input: URL | RequestInfo, init?: RequestInit) => {
+      messages.push(JSON.parse(String(init?.body)));
+      return Promise.resolve(Response.json({ id: randomUUIDv7() }));
+    }) as typeof globalThis.fetch;
+    expect(await deliverPendingNotificationEmails(db, 100, fetch)).toBe(1);
+    expect(messages[0]).toMatchObject({
+      to: lead.user.email,
+      subject: 'Keyboard navigation: at risk',
+    });
+    for (const content of [messages[0]?.html, messages[0]?.text]) {
+      expect(content).toContain('Waiting on focus tests.');
+      expect(content).toContain(
+        `/open/${workspace.organizationId}?next=%2Fprojects%2F${project.slug}%2Factivity`,
+      );
+    }
+    const rows = await db
+      .select({ userId: schema.notification.userId })
+      .from(schema.notification)
+      .where(eq(schema.notification.entityId, project.id));
+    expect(rows).toEqual([{ userId: lead.user.id }]);
+  });
+
+  it('caps email across workspaces, preserves room for comments and honors status opt-in', async () => {
+    const first = await seed();
+    const second = await seed();
+    const userId = first.event.userIds[0];
+    if (!userId) throw new Error('Missing recipient');
+    await db.insert(schema.member).values({
+      id: randomUUIDv7(),
+      userId,
+      organizationId: second.organizationId,
+      role: 'member',
+    });
+    let now = new Date(Date.now() + 60_000);
+    const messages: string[] = [];
+    const fetch = ((_input: URL | RequestInfo, init?: RequestInit) => {
+      messages.push(JSON.parse(String(init?.body)).to);
+      return Promise.resolve(Response.json({ id: randomUUIDv7() }));
+    }) as typeof globalThis.fetch;
+    const flush = () => deliverPendingNotificationEmails(db, 100, fetch, { now: () => now });
+    async function queue(
+      event: NotificationEvent,
+      type: 'issue_status_changed' | 'comment_created',
+      recipient = userId,
+    ) {
+      if (!recipient) throw new Error('Missing recipient');
+      await notifyRecipients(db, [
+        {
+          ...event,
+          type,
+          userIds: [recipient],
+          source: {
+            sourceEventKey: randomUUIDv7(),
+            subjectType: 'project',
+            subjectKey: `orbit-project:${event.entityId}:activity`,
+            occurredAt: now,
+            payload: { subjectId: event.entityId },
+          },
+        },
+      ]);
+    }
+    await queue(first.event, 'issue_status_changed');
+    expect(await flush()).toBe(0);
+    const preference = {
+      id: randomUUIDv7(),
+      userId,
+      channel: 'email',
+      type: 'issue_status_changed',
+      enabled: true,
+    };
+    await db.insert(schema.notificationPreference).values(preference);
+    await queue(first.event, 'issue_status_changed');
+    await db
+      .delete(schema.notificationPreference)
+      .where(eq(schema.notificationPreference.id, preference.id));
+    expect(await flush()).toBe(0);
+    await db.insert(schema.notificationPreference).values(preference);
+    for (let i = 0; i < 5; i++)
+      await queue(i % 2 ? first.event : second.event, 'issue_status_changed');
+    await Promise.all([flush(), flush()]);
+    expect(messages).toHaveLength(3);
+    for (let i = 0; i < 4; i++) await queue(i % 2 ? first.event : second.event, 'comment_created');
+    await queue(second.event, 'comment_created', second.event.userIds[0]);
+    await Promise.all([flush(), flush()]);
+    expect(messages.filter((to) => to === `${userId}@example.com`)).toHaveLength(5);
+    expect(messages).toHaveLength(6);
+    const notifications = await db
+      .select()
+      .from(schema.notification)
+      .where(eq(schema.notification.userId, userId));
+    expect(notifications).toHaveLength(11);
+    const suppressed = await db
+      .select()
+      .from(schema.notificationDelivery)
+      .where(
+        and(
+          eq(schema.notificationDelivery.userId, userId),
+          eq(schema.notificationDelivery.lastError, 'notification_email_limit'),
+        ),
+      );
+    expect(suppressed).toHaveLength(4);
+    expect(suppressed.every((row) => row.status === 'skipped')).toBe(true);
+    now = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    await queue(first.event, 'comment_created');
+    expect(await flush()).toBe(1);
+    expect(messages).toHaveLength(7);
+  });
+
   it('persists shared-channel work even when an update has no personal recipients', async () => {
     const fixture = await seed();
     await notifyRecipients(db, [{ ...fixture.event, userIds: [] }]);

@@ -61,6 +61,19 @@ afterAll(() => {
 });
 
 describe('notification preferences', () => {
+  it('shows routine email off by default and preserves an explicit opt-in', async () => {
+    const { admin, organizationId } = workspace;
+    const initial = await loadNotificationPreferences(admin.userId, organizationId);
+    expect(initial.disabledKeys).toContain('email:issue_status_changed');
+    expect(initial.disabledKeys).not.toContain('email:comment_created');
+    expect(initial.disabledKeys).not.toContain('inbox:issue_status_changed');
+    await saveNotificationPreferences(admin.userId, organizationId, {
+      preferences: [{ channel: 'email', type: 'issue_status_changed', enabled: true }],
+    });
+    expect(
+      (await loadNotificationPreferences(admin.userId, organizationId)).disabledKeys,
+    ).not.toContain('email:issue_status_changed');
+  });
   it('serializes a newly disabled preference with the provider recipient preflight lock', async () => {
     let release: (() => void) | undefined;
     let acquired: (() => void) | undefined;

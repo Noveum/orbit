@@ -1,5 +1,5 @@
 {
-  "id": "f399f2e4-3a8c-44f6-a9a5-d3d5ca3f1916",
+  "id": "5820bb9e-e863-48f6-b509-b7b1baadda4d",
   "prevId": "7328cec3-64af-4093-a22b-a6a6baef7e60",
   "version": "7",
   "dialect": "postgresql",
@@ -8030,6 +8030,59 @@
       },
       "isRLSEnabled": false
     },
+    "public.notification_email_reservation": {
+      "name": "notification_email_reservation",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "delivery_key": {
+          "name": "delivery_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reserved_at": {
+          "name": "reserved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "notification_email_reservation_user_id_user_id_fk": {
+          "name": "notification_email_reservation_user_id_user_id_fk",
+          "tableFrom": "notification_email_reservation",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "notification_email_reservation_user_id_delivery_key_pk": {
+          "name": "notification_email_reservation_user_id_delivery_key_pk",
+          "columns": [
+            "user_id",
+            "delivery_key"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.notification_inbox_state": {
       "name": "notification_inbox_state",
       "schema": "",
@@ -12702,21 +12755,6 @@
           "columns": [
             {
               "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "oauth_access_token_session_idx": {
-          "name": "oauth_access_token_session_idx",
-          "columns": [
-            {
-              "expression": "session_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

@@ -219,6 +219,15 @@ describe('durable notification provider delivery', () => {
             );
           expect(delivery?.status).toBe(scenario === 'current' ? 'delivered' : 'unavailable');
           if (scenario === 'current') expect(requests[0]).toContain('Commit old-hea');
+          if (scenario === 'current' && channel === 'email') {
+            const message = JSON.parse(requests[0] ?? '{}');
+            for (const content of [message.html, message.text]) {
+              expect(content).toContain('https://github.com/example/repository/pull/42');
+              expect(content).toContain(
+                `/open/${fixture.organizationId}?next=%2Fpulls%2F${pullId}`,
+              );
+            }
+          }
           if (scenario !== 'current') {
             expect(delivery?.lastError).toBe('github_check_failure_superseded');
             expect(delivery?.sendStartedAt).toBeNull();
@@ -708,6 +717,113 @@ describe('durable notification provider delivery', () => {
     });
   });
 
+  it('renders issue details and preserves the comment anchor in the recipient workspace', async () => {
+    await withRollback(async (tx) => {
+      const fixture = await seedProviders(tx, 0);
+      const { organizationId, userId, projectId } = fixture;
+      const teamId = randomUUIDv7();
+      const stateId = randomUUIDv7();
+      const issueId = randomUUIDv7();
+      await tx
+        .insert(schema.team)
+        .values({ id: teamId, organizationId, key: 'DEV', name: 'Development' });
+      await tx.insert(schema.teamMember).values({ id: randomUUIDv7(), teamId, userId });
+      await tx.insert(schema.workflowState).values({
+        id: stateId,
+        organizationId,
+        teamId,
+        name: 'In review',
+        category: 'started',
+        color: '#999999',
+      });
+      await tx.insert(schema.issue).values({
+        id: issueId,
+        organizationId,
+        teamId,
+        stateId,
+        projectId,
+        number: 12,
+        identifier: 'DEV-12',
+        title: 'Fix navigation',
+        description: 'Keep **keyboard** focus in the list.',
+        estimate: 2,
+        priority: 2,
+      });
+      await notifyMany(tx, [
+        {
+          organizationId,
+          userIds: [userId],
+          type: 'mention',
+          reason: 'mentioned',
+          entityType: 'issue',
+          entityId: issueId,
+          title: 'You were mentioned',
+          body: 'Ready for review',
+          url: '/issue/DEV-12#comment-example',
+          actor: { type: 'system', id: 'orbit', name: 'Orbit' },
+          source: {
+            sourceEventKey: `email:${issueId}`,
+            subjectType: 'issue',
+            subjectKey: `orbit-issue:${issueId}:activity`,
+            occurredAt: new Date(),
+            payload: { subjectId: issueId },
+          },
+        },
+      ]);
+      let now = new Date();
+      const messages: string[] = [];
+      const fetch = fakeFetch((_url, init) => {
+        messages.push(String(init?.body));
+        throw new Error('Uncertain acceptance');
+      });
+      const options = { ...worker(fixture, fetch, ['email']), now: () => now };
+      expect(await deliverNotificationProviders(tx, options)).toBe(0);
+      const body = JSON.parse(messages[0] ?? '{}');
+      expect(body.relatedSubjects).toBeUndefined();
+      expect(body.text).toContain('Keep keyboard focus in the list.');
+      expect(body.text).toContain('In review · High · 2 points');
+      expect(body.html).toContain('Review project · Backlog');
+      expect(body.html).toContain(
+        `/open/${organizationId}?next=%2Fissue%2FDEV-12%23comment-example`,
+      );
+      expect(body.html).toContain(
+        `/open/${organizationId}?next=%2Fsettings%2Fnotifications%23email-subscriptions`,
+      );
+      const privateTeam = randomUUIDv7();
+      await tx
+        .insert(schema.team)
+        .values({ id: privateTeam, organizationId, key: 'SEC', name: 'Restricted' });
+      await tx
+        .insert(schema.projectTeam)
+        .values({ id: randomUUIDv7(), projectId, teamId: privateTeam });
+      now = new Date(now.getTime() + 31_000);
+      expect(await deliverNotificationProviders(tx, options)).toBe(0);
+      expect(messages).toHaveLength(1);
+    });
+  });
+
+  it('skips an already read notification before the first email attempt', async () => {
+    await withRollback(async (tx) => {
+      const fixture = await seedProviders(tx);
+      await tx
+        .update(schema.notification)
+        .set({ readAt: new Date() })
+        .where(eq(schema.notification.organizationId, fixture.organizationId));
+      let calls = 0;
+      const fetch = fakeFetch(() => {
+        calls++;
+        return Response.json({ id: 'receipt' });
+      });
+      expect(await deliverNotificationProviders(tx, worker(fixture, fetch, ['email']))).toBe(0);
+      expect(calls).toBe(0);
+      const slots = await tx
+        .select()
+        .from(schema.notificationEmailReservation)
+        .where(eq(schema.notificationEmailReservation.userId, fixture.userId));
+      expect(slots).toHaveLength(0);
+    });
+  });
+
   it('retries Resend with the same encrypted immutable payload and idempotency key', async () => {
     await withRollback(async (tx) => {
       const fixture = await seedProviders(tx);
@@ -744,7 +860,15 @@ describe('durable notification provider delivery', () => {
         }),
       ).toBe(1);
       expect(bodies).toHaveLength(2);
+      expect(JSON.parse(bodies[0] ?? '{}').html).toContain(
+        'Manage or unsubscribe from notification emails',
+      );
       expect(bodies[0]).toBe(bodies[1]);
+      const slots = await tx
+        .select()
+        .from(schema.notificationEmailReservation)
+        .where(eq(schema.notificationEmailReservation.userId, fixture.userId));
+      expect(slots).toHaveLength(1);
       expect(keys[0]).toBe(keys[1]);
       const [delivery] = await tx
         .select()

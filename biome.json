@@ -16,6 +16,7 @@
       "!**/drizzle",
       "!**/bun.lock",
       "!extras/artifacts",
+      "!docs/public/email-previews.html",
       "!scripts/strip-comments.ts",
       "!.claude"
     ]

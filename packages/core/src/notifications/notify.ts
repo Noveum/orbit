@@ -6,9 +6,26 @@ import {
   notifyMany,
 } from '@orbit/services/notifications';
 import type { SyncAction } from '@orbit/shared/events';
+import { truncate } from '@orbit/shared/utils';
 import type { Executor } from '../internal.ts';
 
 export const NOTIFICATION_BODY_LIMIT = 240;
+
+export function notificationPassage(text: string, offset: number): string {
+  const lineStart = text.lastIndexOf('\n', Math.max(0, offset - 1)) + 1;
+  const start = Math.max(lineStart, offset - 60);
+  const prefix = start > lineStart ? '…' : '';
+  return truncate(
+    prefix + text.slice(start, start + NOTIFICATION_BODY_LIMIT + 1).trim(),
+    NOTIFICATION_BODY_LIMIT,
+  );
+}
+
+export function mentionPassage(text: string, handles: readonly string[]): string {
+  const handle = handles[0];
+  const offset = handle ? text.toLowerCase().indexOf(`@${handle}`) : 0;
+  return notificationPassage(text, Math.max(0, offset));
+}
 
 export async function notifyRecipients(
   executor: Executor,

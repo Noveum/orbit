@@ -8,6 +8,16 @@ export const emailMessageSchema = z.object({
   subject: z.string().trim().min(1).max(255),
   html: z.string().min(1),
   text: z.string().min(1),
+  attachments: z
+    .array(
+      z.object({
+        filename: z.string(),
+        contentId: z.string(),
+        contentType: z.literal('image/png'),
+        content: z.string().min(1),
+      }),
+    )
+    .optional(),
   idempotencyKey: z.string().trim().min(1).max(191),
 });
 
@@ -49,6 +59,7 @@ export class ResendTransport implements EmailTransport {
         subject: message.subject,
         html: message.html,
         text: message.text,
+        ...(message.attachments ? { attachments: message.attachments } : {}),
       },
       { idempotencyKey: message.idempotencyKey },
     );
