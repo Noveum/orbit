@@ -79,6 +79,25 @@ function disabledAfterSave(): string[] {
 }
 
 describe('NotificationChannels', () => {
+  it('unsubscribes immediately from email and the weekly report without changing inbox or Slack', async () => {
+    renderChannels();
+    await userEvent
+      .setup()
+      .click(screen.getByRole('button', { name: 'Unsubscribe from notification emails' }));
+    await waitFor(() =>
+      expect(screen.getByLabelText('Weekly email report')).toHaveAttribute(
+        'data-state',
+        'unchecked',
+      ),
+    );
+    expect(screen.getByLabelText('Email notifications')).toHaveAttribute('data-state', 'unchecked');
+    expect(screen.getByLabelText('Inbox notifications')).toHaveAttribute('data-state', 'checked');
+    expect(sentBody).toEqual({
+      digestEnabled: false,
+      preferences: NOTIFICATION_TYPES.map((type) => ({ type, channel: 'email', enabled: false })),
+    });
+  });
+
   it('keeps unimplemented push delivery off and preserves stored preferences', async () => {
     renderChannels([channelTypeKey('push', 'mention')]);
     expect(screen.getByLabelText('Push notifications')).toBeDisabled();

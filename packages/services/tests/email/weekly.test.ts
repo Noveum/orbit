@@ -37,6 +37,18 @@ it('keeps a full report readable with and without the chart attachment', async (
     workspace: 'Northstar',
     period: 'Nov 23 to Nov 29',
     days,
+    sprints: [12, 13].map((number) => ({
+      name: `Sprint ${number}`,
+      number,
+      url: `${base}/sprints?sprint=${number}&tab=insights`,
+      days: Array.from({ length: 14 }, (_, i) => ({
+        date: `2026-11-${10 + i}`,
+        calendarDay: i + 1,
+        remaining: i < 9 ? 20 - i : null,
+        scope: i < 9 ? 20 : null,
+        ideal: 20 * (1 - i / 13),
+      })),
+    })),
     projectTotal: 148,
     projects: Array.from({ length: 5 }, (_, i) => ({
       title: `Platform project ${i}`,
@@ -61,6 +73,24 @@ it('keeps a full report readable with and without the chart attachment', async (
   expect(content.text).toMatch(/YOU\s+2\s+2\s+2\s+2\s+2\s+2\s+2/);
   expect(content.text).toContain('View all 148 projects');
   expect(content.text).toContain('ENG-33');
+  const sprintImage = content.attachments?.[2];
+  if (!sprintImage) throw new Error('Missing second sprint plot');
+  expect(content.html).toContain(`cid:${sprintImage.contentId}`);
+  expect(content.text).toContain('Actual through Nov 18');
+  expect(content.text).toMatch(/DATE\s+REMAINING\s+IDEAL/);
+  const sprint = decode(Buffer.from(sprintImage.content, 'base64'));
+  let futureActualPixels = 0;
+  for (let x = Math.floor(sprint.width * 0.8); x < sprint.width; x++) {
+    for (let y = 0; y < sprint.height; y++) {
+      const index = (y * sprint.width + x) * 4;
+      if (
+        sprint.data[index + 3] === 255 &&
+        (sprint.data[index + 2] ?? 0) > (sprint.data[index + 1] ?? 0)
+      )
+        futureActualPixels++;
+    }
+  }
+  expect(futureActualPixels).toBe(0);
   const image = content.attachments?.[0];
   if (!image) throw new Error('Missing weekly chart');
   expect(content.html).toContain(`cid:${image.contentId}`);

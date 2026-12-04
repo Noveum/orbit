@@ -1,5 +1,6 @@
 import {
   Body,
+  Button,
   Column,
   Container,
   Head,
@@ -59,7 +60,7 @@ const theme = `
   .link { color: ${dark.accent} !important; }
   .fill { background-color: ${dark.accent} !important; color: ${dark.contrast} !important; }
 }
-@media (max-width: 480px) { .pad { padding: 22px 18px !important; } .canvas > table > tbody > tr > td { padding: 12px 6px !important; } }
+@media (max-width: 480px) { .pad { padding: 22px 18px !important; } .field-label { min-height: 33px !important; } .canvas > table > tbody > tr > td { padding: 12px 6px !important; } }
 `;
 
 export const paragraphStyle = {
@@ -85,6 +86,25 @@ export const cardStyle = {
   padding: '18px',
 };
 export const mono = "'SFMono-Regular', Consolas, 'Liberation Mono', monospace";
+
+export function ActionButton({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <Button
+      className="fill"
+      href={href}
+      style={{ ...buttonStyle, lineHeight: '20px', textAlign: 'center' }}
+    >
+      {children}
+      <span
+        aria-hidden="true"
+        data-skip-in-text="true"
+        style={{ whiteSpace: 'nowrap', fontWeight: 500 }}
+      >
+        {'\u00a0→'}
+      </span>
+    </Button>
+  );
+}
 
 export function Panel({ children }: { children: ReactNode }) {
   return (
@@ -134,10 +154,19 @@ export function Fields({
                 backgroundColor: palette.panel,
                 padding: large ? '10px 7px' : '7px',
                 verticalAlign: 'top',
+                width: `${100 / items.length}%`,
                 borderLeft: index ? `1px solid ${palette.border}` : undefined,
               }}
             >
-              <span className="muted" style={{ ...mutedStyle, fontSize: '11px', display: 'block' }}>
+              <span
+                className="muted field-label"
+                style={{
+                  ...mutedStyle,
+                  fontSize: '11px',
+                  display: 'block',
+                  minHeight: large ? '30px' : '18px',
+                }}
+              >
                 {label}
               </span>{' '}
               <strong

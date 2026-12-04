@@ -8,33 +8,40 @@ const rows = [
   { label: 'Issues', key: 'issues' },
 ] as const;
 const labelStyle = { ...mutedStyle, fontSize: '11px' };
-const tableStyle = { width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse' } as const;
+export const tableStyle = {
+  width: '100%',
+  tableLayout: 'fixed',
+  borderCollapse: 'collapse',
+} as const;
 const axisWidth = 43;
 
-export function BurnChart({ days }: { days: BurnDay[] }) {
-  const ceiling = burnScale(days);
+export function Plot({
+  id,
+  ceiling,
+  actual,
+  comparison,
+}: {
+  id: string;
+  ceiling: number;
+  actual: string;
+  comparison: string;
+}) {
   return (
     <>
       <Text
-        className="ink"
-        style={{ ...mutedStyle, color: palette.text, fontWeight: 600, margin: '14px 0 4px' }}
-      >
-        Completed points per day
-      </Text>
-      <Text
         data-skip-in-text="true"
         className="muted"
-        style={{ ...labelStyle, marginBottom: '9px' }}
+        style={{ ...labelStyle, margin: '8px 0 9px' }}
       >
         <span className="link" style={{ color: palette.accent }}>
           ●
         </span>{' '}
-        Team (solid)
+        {actual} (solid)
         {'　'}
         <span className="success" style={{ color: palette.success }}>
           ◆
         </span>{' '}
-        You (dashed)
+        {comparison} (dashed)
       </Text>
       <table
         data-skip-in-text="true"
@@ -60,8 +67,8 @@ export function BurnChart({ days }: { days: BurnDay[] }) {
               {i === 0 && (
                 <td rowSpan={3}>
                   <Img
-                    src={`cid:${burnChartId}`}
-                    alt="Team and personal points by day. Exact values follow."
+                    src={`cid:${id}`}
+                    alt={`${actual} and ${comparison}. Values follow below.`}
                     width="438"
                     style={{ display: 'block', width: '100%', height: 'auto' }}
                   />
@@ -71,6 +78,21 @@ export function BurnChart({ days }: { days: BurnDay[] }) {
           ))}
         </tbody>
       </table>
+    </>
+  );
+}
+
+export function BurnChart({ days }: { days: BurnDay[] }) {
+  const ceiling = burnScale(days);
+  return (
+    <>
+      <Text
+        className="ink"
+        style={{ ...mutedStyle, color: palette.text, fontWeight: 600, margin: '14px 0 4px' }}
+      >
+        Completed points per day
+      </Text>
+      <Plot id={burnChartId} ceiling={ceiling} actual="Team" comparison="You" />
       <table
         data-text-format="dataTable"
         aria-label="Daily completions"

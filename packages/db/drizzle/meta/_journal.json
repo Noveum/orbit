@@ -302,6 +302,13 @@
       "when": 1796294496111,
       "tag": "0042_notification_email_budget",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796361487636,
+      "tag": "0043_weekly_delivery_leases",
+      "breakpoints": true
     }
   ]
 }

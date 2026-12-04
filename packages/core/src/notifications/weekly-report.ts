@@ -5,6 +5,7 @@ import { assertCan, type Principal } from '@orbit/shared/policy';
 import { issueUrl, workspaceEmailUrl } from '@orbit/shared/utils';
 import { issueFilterSchema } from '@orbit/shared/validators';
 import { completionAttributionPerson } from '../analytics/person-attribution.ts';
+import { activeSprintBurn } from '../analytics/sprints.ts';
 import type { Executor } from '../internal.ts';
 import { addDays } from '../work/issue-predicates.ts';
 import { buildIssueWhere } from '../work/issue-query.ts';
@@ -26,6 +27,7 @@ export async function buildWeeklyReport(
   workspace: string,
   calendar: ReportCalendar,
   appUrl: string,
+  asOf: Date,
 ): Promise<WeeklyReport> {
   assertCan(principal, 'project:read');
   const { monday, today, timezone } = calendar;
@@ -132,16 +134,21 @@ export async function buildWeeklyReport(
       asc(project.id),
     )
     .limit(projectLimit);
-  const [burn, projectRows, overdue, upcoming, other] = await Promise.all([
+  const [burn, projectRows, overdue, upcoming, other, sprints] = await Promise.all([
     daily,
     projects,
     assignments(sql`${issue.dueDate} < ${today}`),
     assignments(sql`${issue.dueDate} >= ${today} and ${issue.dueDate} < ${nextMonday}`),
     assignments(sql`(${issue.dueDate} is null or ${issue.dueDate} >= ${nextMonday})`),
+    activeSprintBurn(database, principal, visible, asOf),
   ]);
   return {
     workspace,
-    settingsUrl: link('/settings/notifications'),
+    sprints: sprints.map((sprint) => ({
+      ...sprint,
+      url: link(`/sprints?sprint=${sprint.number}&tab=insights`),
+    })),
+    settingsUrl: link('/settings/notifications#email-subscriptions'),
     issuesUrl: link('/my-issues'),
     projectsUrl: link('/projects'),
     projectTotal: projectRows[0]?.total ?? 0,

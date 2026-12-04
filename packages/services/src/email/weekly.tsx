@@ -1,9 +1,10 @@
-import { Button, Heading, Link, Section, Text } from '@react-email/components';
+import { Heading, Link, Section, Text } from '@react-email/components';
 import { render, toPlainText } from '@react-email/render';
 import { BurnChart } from './burn-chart.tsx';
 import { type BurnDay, burnLine } from './burn-line.ts';
 import { displayStatus, type EmailIssue, IssueSummary } from './issue-summary.tsx';
-import { buttonStyle, Fields, Layout, mutedStyle, Panel, palette } from './layout.tsx';
+import { ActionButton, Fields, Layout, mutedStyle, Panel, palette } from './layout.tsx';
+import { SprintCard, type SprintReport, sprintPlot } from './sprint-burn.tsx';
 import type { EmailContent } from './templates.tsx';
 
 interface WeeklyProject {
@@ -26,6 +27,7 @@ export interface WeeklyReport {
   workspace: string;
   period: string;
   days: BurnDay[];
+  sprints?: SprintReport[];
   projectTotal: number;
   projects: WeeklyProject[];
   overdue: WeeklyList;
@@ -140,6 +142,7 @@ export async function weeklyEmail(report: WeeklyReport): Promise<EmailContent> {
   const issues = report.days.reduce((total, day) => total + day.issues, 0);
   const points = report.days.reduce((total, day) => total + day.points, 0);
   const personal = report.days.reduce((total, day) => total + day.personalPoints, 0);
+  const sprints = (report.sprints ?? []).map((sprint) => ({ sprint, ...sprintPlot(sprint) }));
   const html = await render(
     <Layout
       category="Weekly report"
@@ -147,7 +150,7 @@ export async function weeklyEmail(report: WeeklyReport): Promise<EmailContent> {
       preview={`${points} points completed · ${report.overdue.total} overdue · ${report.upcoming.total} due this week`}
       footer={
         <Link className="link" style={{ color: palette.accent }} href={report.settingsUrl}>
-          Manage weekly emails
+          Manage or unsubscribe from weekly emails
         </Link>
       }
     >
@@ -166,6 +169,15 @@ export async function weeklyEmail(report: WeeklyReport): Promise<EmailContent> {
         />
         <BurnChart days={report.days} />
       </Panel>
+      {sprints.length > 0 && <SectionTitle>Sprint burndown</SectionTitle>}
+      {sprints.map(({ sprint, ceiling, attachment }) => (
+        <SprintCard
+          key={sprint.number}
+          sprint={sprint}
+          ceiling={ceiling}
+          chartId={attachment.contentId}
+        />
+      ))}
       <WorkList
         title="Your overdue issues"
         list={report.overdue}
@@ -182,13 +194,7 @@ export async function weeklyEmail(report: WeeklyReport): Promise<EmailContent> {
         list={report.assigned}
         empty="No other open assignments."
       />
-      <Button
-        className="fill"
-        style={{ ...buttonStyle, marginTop: '12px' }}
-        href={report.issuesUrl}
-      >
-        View my issues
-      </Button>
+      <ActionButton href={report.issuesUrl}>View my issues</ActionButton>
       <SectionTitle>{`Team projects (${report.projectTotal})`}</SectionTitle>
       {report.projectTotal > report.projects.length && (
         <Text className="muted" style={{ ...mutedStyle, marginBottom: '12px' }}>
@@ -214,6 +220,11 @@ export async function weeklyEmail(report: WeeklyReport): Promise<EmailContent> {
     subject,
     html,
     text: toPlainText(html),
-    attachments: [burnLine(report.days)],
+    attachments: [
+      burnLine(report.days),
+      ...sprints
+        .filter(({ sprint }) => sprint.days.some((day) => day.remaining !== null))
+        .map((entry) => entry.attachment),
+    ],
   };
 }

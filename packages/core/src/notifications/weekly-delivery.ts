@@ -1,5 +1,6 @@
-import { and, asc, db, eq, gte, inArray, isNull, or, schema, sql } from '@orbit/db';
+import { and, asc, db, eq, inArray, isNull, or, schema, sql } from '@orbit/db';
 import type { EmailTransport } from '@orbit/services/email';
+import { recoverableWeeklyEmail } from '@orbit/services/email/recovery';
 import {
   DEFAULT_SETTINGS,
   localMinutes,
@@ -24,20 +25,23 @@ const {
 } = schema;
 const batchSize = 12;
 
-function dueCalendar(now: Date, zone: string): ReportCalendar | null {
+function dueCalendar(now: Date, zone: string) {
   const timezone = storedReportingTimezone(zone);
   const today = calendarDateLabel(now, timezone);
   const weekday = new Date(`${today}T12:00:00Z`).getUTCDay();
-  if (weekday !== 1 && weekday !== 2) return null;
-  if (weekday === 1 && localMinutes(now, timezone) < 9 * 60) return null;
-  return { timezone, today, monday: addDays(today, 1 - weekday) };
+  return {
+    timezone,
+    today,
+    monday: addDays(today, -((weekday + 6) % 7)),
+    newReports: weekday === 2 || (weekday === 1 && localMinutes(now, timezone) >= 9 * 60),
+  };
 }
 
 function eligible(
   database: Executor,
   now: Date,
   zone: string,
-  calendar: ReportCalendar,
+  calendar: ReportCalendar & { newReports: boolean },
   memberId?: string,
 ) {
   const minutes = localMinutes(now, calendar.timezone);
@@ -72,6 +76,7 @@ function eligible(
       id: member.id,
       userId: user.id,
       email: user.email,
+      started: delivery.createdAt,
       workspace: organization.name,
       organizationId: organization.id,
       key,
@@ -93,68 +98,86 @@ function eligible(
         notificationEmailCapacity(user.id, key, now, false),
         sql`(not coalesce(${settings.quietHoursEnabled},true) or case when ${start} < ${end} then ${clock} < ${start} or ${clock} >= ${end} when ${start} > ${end} then ${clock} >= ${end} and ${clock} < ${start} else true end)`,
         or(
-          isNull(delivery.id),
-          now.getUTCMinutes() % 15 === 0
-            ? and(
-                eq(delivery.status, 'failed'),
-                eq(delivery.toEmail, user.email),
-                gte(delivery.createdAt, retrySince(now)),
-              )
-            : undefined,
+          calendar.newReports ? isNull(delivery.id) : undefined,
+          and(eq(delivery.toEmail, user.email), recoverableWeeklyEmail(now)),
         ),
       ),
     )
-    .orderBy(sql`${delivery.id} asc nulls first`, asc(member.id));
+    .orderBy(sql`${delivery.id} asc nulls last`, asc(member.id));
 }
 
-function retrySince(now: Date) {
-  return new Date(now.getTime() - 23 * 60 * 60_000);
+async function claimWeeklyReport(
+  now: Date,
+  zone: string,
+  calendar: ReturnType<typeof dueCalendar>,
+  memberId: string,
+) {
+  const { claimEmail, weeklyEmail } = await import('@orbit/services/email');
+  return db.transaction(async (tx) => {
+    const [current] = await eligible(tx, now, zone, calendar, memberId)
+      .limit(1)
+      .for('update', { of: [member, user], skipLocked: true });
+    if (!current) return null;
+    const principal = await findPrincipal(current.userId, current.organizationId, tx);
+    if (
+      !(principal && (await reserveNotificationEmail(tx, current.userId, current.key, now, false)))
+    )
+      return null;
+    const appUrl = process.env['NEXT_PUBLIC_APP_URL'] ?? process.env['APP_URL'];
+    if (!appUrl) throw new Error('An app URL is required for weekly reports.');
+    const report = await buildWeeklyReport(
+      tx,
+      principal,
+      current.workspace,
+      current.started
+        ? { ...calendar, today: calendarDateLabel(current.started, calendar.timezone) }
+        : calendar,
+      appUrl,
+      current.started ?? now,
+    );
+    const content = await weeklyEmail(report);
+    return await claimEmail(
+      tx,
+      { ...content, to: current.email, template: 'weekly-report', idempotencyKey: current.key },
+      now,
+    );
+  });
 }
 
 export async function deliverWeeklyReports(now = new Date(), transport?: EmailTransport) {
+  const startTime = Date.now();
   let delivered = 0;
   let failed = 0;
-  if (![0, 1, 2, 3].includes(now.getUTCDay())) return { delivered, failed };
+  if (![0, 1, 2, 3].includes(now.getUTCDay())) {
+    const [pending] = await db
+      .select({ id: delivery.id })
+      .from(delivery)
+      .where(recoverableWeeklyEmail(now))
+      .limit(1);
+    if (!pending) return { delivered, failed };
+  }
   const zones = await db
     .selectDistinct({ zone: user.timezone })
     .from(user)
     .where(eq(user.emailVerified, true))
     .orderBy(asc(user.timezone));
-  const { claimEmail, sendClaimedEmail, weeklyEmail } = await import('@orbit/services/email');
+  const { sendClaimedEmail } = await import('@orbit/services/email');
   for (const { zone } of zones) {
     const calendar = dueCalendar(now, zone);
-    if (calendar === null) continue;
     const candidates = await eligible(db, now, zone, calendar).limit(
       batchSize - delivered - failed,
     );
     for (const candidate of candidates) {
-      const claim = await db.transaction(async (tx) => {
-        const [current] = await eligible(tx, now, zone, calendar, candidate.id)
-          .limit(1)
-          .for('update', { of: [member, user], skipLocked: true });
-        if (!current) return null;
-        const principal = await findPrincipal(current.userId, current.organizationId, tx);
-        if (
-          !(
-            principal &&
-            (await reserveNotificationEmail(tx, current.userId, current.key, now, false))
-          )
-        )
-          return null;
-        const appUrl = process.env['NEXT_PUBLIC_APP_URL'] ?? process.env['APP_URL'];
-        if (!appUrl) throw new Error('An app URL is required for weekly reports.');
-        const report = await buildWeeklyReport(tx, principal, current.workspace, calendar, appUrl);
-        const content = await weeklyEmail(report);
-        return await claimEmail(
-          tx,
-          { ...content, to: current.email, template: 'weekly-report', idempotencyKey: current.key },
-          retrySince(now),
-        );
-      });
+      const claim = await claimWeeklyReport(now, zone, calendar, candidate.id);
       if (!claim) continue;
       try {
-        await sendClaimedEmail(db, claim, transport);
-        delivered++;
+        const result = await sendClaimedEmail(
+          db,
+          claim,
+          transport,
+          new Date(now.getTime() + (Date.now() - startTime)),
+        );
+        if (result.status === 'sent') delivered++;
       } catch {
         failed++;
       }

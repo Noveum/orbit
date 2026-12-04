@@ -28,6 +28,7 @@ const link = (path: string) => workspaceEmailUrl(base, 'northstar-sample', path)
 const commentPath = issueCommentUrl('ENG-142', '019b1a70-de00-7000-8000-000000000042');
 const docPath = docUrl('019b1a70-de00-7000-8000-000000000031');
 const pullPath = '/pulls/019b1a70-de00-7000-8000-000000000046';
+const settingsUrl = link('/settings/notifications#email-subscriptions');
 const issue = {
   issueIdentifier: 'ENG-142',
   issueTitle: 'Finish the workspace switcher',
@@ -40,9 +41,23 @@ const excerpt =
   'The new switcher is ready for keyboard testing. Can you check the focus order before we ship?';
 const report: WeeklyReport = {
   workspace,
-  settingsUrl: link('/settings/notifications'),
+  settingsUrl,
   issuesUrl: link('/my-issues'),
   projectsUrl: link('/projects'),
+  sprints: [
+    {
+      number: 18,
+      name: 'Sprint 18 · Workspace navigation',
+      url: link('/sprints?sprint=18&tab=insights'),
+      days: Array.from({ length: 14 }, (_, index) => ({
+        date: new Date(Date.UTC(2026, 10, 23 + index)).toISOString().slice(0, 10),
+        calendarDay: index + 1,
+        remaining: [32, 29, 29, 24, 19, 19, 19, 16][index] ?? null,
+        scope: index <= 7 ? 32 : null,
+        ideal: [32, 28.4, 24.9, 21.3, 17.8, 17.8, 17.8, 14.2, 10.7, 7.1, 3.6, 0, 0, 0][index] ?? 0,
+      })),
+    },
+  ],
   projectTotal: 2,
   period: 'Nov 23 – Nov 29, 2026 · Asia/Kolkata',
   days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((label, i) => ({
@@ -265,6 +280,7 @@ await add(
   weeklyEmail({
     ...report,
     days: report.days.map((day) => ({ ...day, issues: 0, points: 0, personalPoints: 0 })),
+    sprints: [],
     projectTotal: 0,
     projects: [],
     upcoming: empty,
@@ -338,7 +354,7 @@ for (const type of NOTIFICATION_TYPES) {
       body,
       issue: destinations[type].startsWith('/issue/') ? (report.upcoming.rows[0] ?? null) : null,
       url: link(destinations[type]),
-      settingsUrl: link('/settings/notifications'),
+      settingsUrl,
     }),
   );
 }
@@ -355,7 +371,7 @@ await add(
     url: link(
       docCommentUrl('019b1a70-de00-7000-8000-000000000031', '019b1a70-de00-7000-8000-000000000044'),
     ),
-    settingsUrl: link('/settings/notifications'),
+    settingsUrl,
   }),
 );
 await add(
@@ -369,38 +385,39 @@ await add(
     title: 'Checks failed on the release candidate',
     body: 'northstar/web#46 · Commit a10ed72\nFailed: Keyboard navigation, Mobile viewport (timed out)',
     url: link(pullPath),
-    settingsUrl: link('/settings/notifications'),
+    settingsUrl,
   }),
 );
 await add(
   'Additional templates',
   'accepted',
   'Invitation accepted',
-  inviteAcceptedEmail({ organizationName: workspace, memberName: 'Jon Reyes' }),
+  inviteAcceptedEmail({ settingsUrl, organizationName: workspace, memberName: 'Jon Reyes' }),
 );
 await add(
   'Additional templates',
   'assignment',
   'Issue assignment',
-  issueAssignedEmail({ ...issue, assignerName: actorName }),
+  issueAssignedEmail({ settingsUrl, ...issue, assignerName: actorName }),
 );
 await add(
   'Additional templates',
   'mention-template',
   'Mention excerpt',
-  mentionEmail({ actorName, context: 'ENG-142', excerpt, url: link(commentPath) }),
+  mentionEmail({ settingsUrl, actorName, context: 'ENG-142', excerpt, url: link(commentPath) }),
 );
 await add(
   'Additional templates',
   'comment-template',
   'Issue comment',
-  commentEmail({ ...issue, actorName, excerpt, url: link(commentPath) }),
+  commentEmail({ settingsUrl, ...issue, actorName, excerpt, url: link(commentPath) }),
 );
 await add(
   'Additional templates',
   'digest',
   'Activity digest',
   digestEmail({
+    settingsUrl,
     organizationName: workspace,
     period: 'Week of November 23',
     sections: [

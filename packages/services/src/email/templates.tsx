@@ -1,10 +1,10 @@
 import { NOTIFICATION_TYPE_LABELS, type NotificationType } from '@orbit/shared/constants';
-import { Button, Link, Section, Text } from '@react-email/components';
+import { Link, Section, Text } from '@react-email/components';
 import { render } from '@react-email/render';
 import { summarize } from '../markdown/index.ts';
 import { type EmailIssue, IssueSummary } from './issue-summary.tsx';
 import {
-  buttonStyle,
+  ActionButton,
   cardStyle,
   Fields,
   Layout,
@@ -41,26 +41,45 @@ export interface InviteProps {
   readonly acceptUrl: string;
 }
 
-export interface InviteAcceptedProps {
+interface SubscriptionProps {
+  readonly settingsUrl?: string;
+}
+
+const subscriptionLabel = 'Manage or unsubscribe from notification emails';
+
+function subscriptionFooter(url: string | undefined) {
+  if (!url) return undefined;
+  return (
+    <Link className="link" style={{ color: palette.accent }} href={url}>
+      {subscriptionLabel}
+    </Link>
+  );
+}
+
+function subscriptionText(url: string | undefined) {
+  return url ? `\n\n${subscriptionLabel}\n${url}` : '';
+}
+
+export interface InviteAcceptedProps extends SubscriptionProps {
   readonly organizationName: string;
   readonly memberName: string;
 }
 
-export interface IssueAssignedProps {
+export interface IssueAssignedProps extends SubscriptionProps {
   readonly issueIdentifier: string;
   readonly issueTitle: string;
   readonly assignerName: string;
   readonly url: string;
 }
 
-export interface MentionProps {
+export interface MentionProps extends SubscriptionProps {
   readonly actorName: string;
   readonly context: string;
   readonly excerpt: string;
   readonly url: string;
 }
 
-export interface CommentProps {
+export interface CommentProps extends SubscriptionProps {
   readonly actorName: string;
   readonly issueIdentifier: string;
   readonly issueTitle: string;
@@ -79,7 +98,7 @@ export interface DigestSection {
   readonly items: readonly DigestItem[];
 }
 
-export interface DigestProps {
+export interface DigestProps extends SubscriptionProps {
   readonly organizationName: string;
   readonly period: string;
   readonly sections: readonly DigestSection[];
@@ -158,9 +177,7 @@ export async function resetPasswordEmail(props: ResetPasswordProps): Promise<Ema
       <Text className="ink" style={paragraphStyle}>
         Click the button below to choose a new password.
       </Text>
-      <Button href={props.url} className="fill" style={buttonStyle}>
-        Reset password
-      </Button>
+      <ActionButton href={props.url}>Reset password</ActionButton>
       <LinkLine url={props.url} />
     </Layout>,
   );
@@ -198,9 +215,7 @@ export async function inviteEmail(props: InviteProps): Promise<EmailContent> {
           ]}
         />
       </Panel>
-      <Button href={props.acceptUrl} className="fill" style={buttonStyle}>
-        Accept invitation
-      </Button>
+      <ActionButton href={props.acceptUrl}>Accept invitation</ActionButton>
       <LinkLine url={props.acceptUrl} />
     </Layout>,
   );
@@ -219,7 +234,12 @@ export async function inviteEmail(props: InviteProps): Promise<EmailContent> {
 export async function inviteAcceptedEmail(props: InviteAcceptedProps): Promise<EmailContent> {
   const subject = `${props.memberName} joined ${props.organizationName}`;
   const html = await render(
-    <Layout category="Workspace membership" preview={subject} heading={subject}>
+    <Layout
+      footer={subscriptionFooter(props.settingsUrl)}
+      category="Workspace membership"
+      preview={subject}
+      heading={subject}
+    >
       <Text className="ink" style={paragraphStyle}>
         {props.memberName} accepted your invitation and is now a member of {props.organizationName}.
       </Text>
@@ -231,7 +251,7 @@ export async function inviteAcceptedEmail(props: InviteAcceptedProps): Promise<E
   return {
     subject,
     html,
-    text: `${props.memberName} accepted your invitation and is now a member of ${props.organizationName}.`,
+    text: `${props.memberName} accepted your invitation and is now a member of ${props.organizationName}.${subscriptionText(props.settingsUrl)}`,
   };
 }
 
@@ -239,6 +259,7 @@ export async function issueAssignedEmail(props: IssueAssignedProps): Promise<Ema
   const subject = `${props.issueIdentifier} ${props.issueTitle}`;
   const html = await render(
     <Layout
+      footer={subscriptionFooter(props.settingsUrl)}
       category="Issue assignment"
       preview={`${props.assignerName} assigned ${props.issueIdentifier} to you`}
       heading={subject}
@@ -246,39 +267,42 @@ export async function issueAssignedEmail(props: IssueAssignedProps): Promise<Ema
       <Text className="ink" style={paragraphStyle}>
         {props.assignerName} assigned this issue to you.
       </Text>
-      <Button href={props.url} className="fill" style={buttonStyle}>
-        Open {props.issueIdentifier}
-      </Button>
+      <ActionButton href={props.url}>Open {props.issueIdentifier}</ActionButton>
       <LinkLine url={props.url} />
     </Layout>,
   );
   return {
     subject,
     html,
-    text: [
-      `${props.assignerName} assigned ${props.issueIdentifier} to you.`,
-      props.issueTitle,
-      '',
-      props.url,
-    ].join('\n'),
+    text:
+      [
+        `${props.assignerName} assigned ${props.issueIdentifier} to you.`,
+        props.issueTitle,
+        '',
+        props.url,
+      ].join('\n') + subscriptionText(props.settingsUrl),
   };
 }
 
 export async function mentionEmail(props: MentionProps): Promise<EmailContent> {
   const subject = `${props.actorName} mentioned you in ${props.context}`;
   const html = await render(
-    <Layout category="Mention" preview={subject} heading={subject}>
+    <Layout
+      footer={subscriptionFooter(props.settingsUrl)}
+      category="Mention"
+      preview={subject}
+      heading={subject}
+    >
       <Excerpt text={props.excerpt} />
-      <Button href={props.url} className="fill" style={buttonStyle}>
-        Open in Orbit
-      </Button>
+      <ActionButton href={props.url}>Open in Orbit</ActionButton>
       <LinkLine url={props.url} />
     </Layout>,
   );
   return {
     subject,
     html,
-    text: [subject, '', props.excerpt, '', props.url].join('\n'),
+    text:
+      [subject, '', props.excerpt, '', props.url].join('\n') + subscriptionText(props.settingsUrl),
   };
 }
 
@@ -286,6 +310,7 @@ export async function commentEmail(props: CommentProps): Promise<EmailContent> {
   const subject = `${props.actorName} commented on ${props.issueIdentifier}`;
   const html = await render(
     <Layout
+      footer={subscriptionFooter(props.settingsUrl)}
       category="Comment"
       preview={subject}
       heading={`${props.issueIdentifier} ${props.issueTitle}`}
@@ -294,22 +319,21 @@ export async function commentEmail(props: CommentProps): Promise<EmailContent> {
         {props.actorName} left a comment.
       </Text>
       <Excerpt text={props.excerpt} />
-      <Button href={props.url} className="fill" style={buttonStyle}>
-        Reply in Orbit
-      </Button>
+      <ActionButton href={props.url}>Reply in Orbit</ActionButton>
       <LinkLine url={props.url} />
     </Layout>,
   );
   return {
     subject,
     html,
-    text: [
-      `${props.actorName} commented on ${props.issueIdentifier} ${props.issueTitle}`,
-      '',
-      props.excerpt,
-      '',
-      props.url,
-    ].join('\n'),
+    text:
+      [
+        `${props.actorName} commented on ${props.issueIdentifier} ${props.issueTitle}`,
+        '',
+        props.excerpt,
+        '',
+        props.url,
+      ].join('\n') + subscriptionText(props.settingsUrl),
   };
 }
 
@@ -320,7 +344,7 @@ export async function digestEmail(props: DigestProps): Promise<EmailContent> {
       category="Digest"
       preview={subject}
       heading={subject}
-      footer="Turn digests off in notification settings."
+      footer={subscriptionFooter(props.settingsUrl) ?? 'Turn digests off in notification settings.'}
     >
       {props.sections.map((section) => (
         <Section key={section.title}>
@@ -353,7 +377,7 @@ export async function digestEmail(props: DigestProps): Promise<EmailContent> {
     }
     lines.push('');
   }
-  return { subject, html, text: lines.join('\n').trim() };
+  return { subject, html, text: lines.join('\n').trim() + subscriptionText(props.settingsUrl) };
 }
 
 const eventTones = new Map<string, 'success' | 'warning' | 'danger'>([
@@ -440,11 +464,7 @@ export async function notificationEmail(event: {
       tone={eventTones.get(event.type) ?? 'muted'}
       heading={event.title}
       preview={body.slice(0, 140) || event.title}
-      footer={
-        <Link className="link" style={{ color: palette.accent }} href={event.settingsUrl}>
-          Manage notification settings
-        </Link>
-      }
+      footer={subscriptionFooter(event.settingsUrl)}
     >
       {body && conversationAction && <ConversationExcerpt actor={byline} text={body} />}
       {byline && !(body && conversationAction) && (
@@ -460,9 +480,7 @@ export async function notificationEmail(event: {
         </Section>
       )}
       {event.issue && <IssueSummary row={event.issue} />}
-      <Button className="fill" style={buttonStyle} href={event.url}>
-        {action}
-      </Button>
+      <ActionButton href={event.url}>{action}</ActionButton>
     </Layout>,
   );
   return {
@@ -483,6 +501,7 @@ export async function notificationEmail(event: {
           ]
         : []),
       event.url,
+      subscriptionLabel,
       event.settingsUrl,
     ]
       .filter(Boolean)

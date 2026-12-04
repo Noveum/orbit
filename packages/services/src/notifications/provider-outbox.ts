@@ -677,7 +677,7 @@ async function recipientEmail(
         ...event,
         issue: issue?.summary ?? null,
         url: link(event.url),
-        settingsUrl: link('/settings/notifications'),
+        settingsUrl: link('/settings/notifications#email-subscriptions'),
       })),
     }),
   };

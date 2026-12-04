@@ -777,7 +777,9 @@ describe('durable notification provider delivery', () => {
       expect(body.html).toContain(
         `/open/${organizationId}?next=%2Fissue%2FDEV-12%23comment-example`,
       );
-      expect(body.html).toContain(`/open/${organizationId}?next=%2Fsettings%2Fnotifications`);
+      expect(body.html).toContain(
+        `/open/${organizationId}?next=%2Fsettings%2Fnotifications%23email-subscriptions`,
+      );
       const privateTeam = randomUUIDv7();
       await tx
         .insert(schema.team)
@@ -849,7 +851,9 @@ describe('durable notification provider delivery', () => {
         }),
       ).toBe(1);
       expect(bodies).toHaveLength(2);
-      expect(JSON.parse(bodies[0] ?? '{}').html).toContain('Manage notification settings');
+      expect(JSON.parse(bodies[0] ?? '{}').html).toContain(
+        'Manage or unsubscribe from notification emails',
+      );
       expect(bodies[0]).toBe(bodies[1]);
       const slots = await tx
         .select()

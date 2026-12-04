@@ -1,6 +1,12 @@
 import { beforeEach, expect, it } from 'bun:test';
 import { db, eq, schema } from '@orbit/db';
-import type { EmailMessage, EmailTransport } from '@orbit/services/email';
+import {
+  claimEmail,
+  type EmailMessage,
+  type EmailTransport,
+  sendClaimedEmail,
+} from '@orbit/services/email';
+import { internal } from '@orbit/shared';
 import { deliverWeeklyReports } from '../../src/notifications/weekly-delivery.ts';
 import { createTeam } from '../../src/org/team-service.ts';
 import { addMember, createWorkspace, resetDatabase, stateNamed } from '../../src/test-support.ts';
@@ -154,10 +160,6 @@ it('defers to quiet hours, retries a failed send and skips unverified addresses'
     delivered: 0,
     failed: 1,
   });
-  await db
-    .update(schema.emailDelivery)
-    .set({ createdAt: new Date('2026-11-30T10:00Z') })
-    .where(eq(schema.emailDelivery.template, 'weekly-report'));
   expect(await deliverWeeklyReports(new Date('2026-11-30T10:15Z'), transport)).toEqual({
     delivered: 1,
     failed: 0,
@@ -183,4 +185,197 @@ it('holds a weekly report until routine email capacity returns', async () => {
   expect((await deliverWeeklyReports(new Date('2026-12-01T10:00:00Z'), transport)).delivered).toBe(
     1,
   );
+});
+
+it('takes over an abandoned claim once, and fences a worker that resumes late', async () => {
+  const workspace = await createWorkspace();
+  const [member] = await db
+    .select()
+    .from(schema.member)
+    .where(eq(schema.member.userId, workspace.admin.userId));
+  if (!member) throw new Error('Missing member');
+  const at = new Date('2026-12-01T17:59:00Z');
+  const key = `weekly:${member.id}:2026-11-30`;
+  const abandoned = await claimEmail(
+    db,
+    {
+      to: workspace.adminUser.email,
+      subject: 'Original claim',
+      html: '<p>Original</p>',
+      text: 'Original',
+      template: 'weekly-report',
+      idempotencyKey: key,
+    },
+    at,
+  );
+  if (!abandoned) throw new Error('Missing claim');
+  const messages: EmailMessage[] = [];
+  const transport: EmailTransport = {
+    send: (message) => {
+      messages.push(message);
+      return Promise.resolve({ providerId: 'recovered' });
+    },
+  };
+  expect((await deliverWeeklyReports(new Date('2026-12-01T18:00Z'), transport)).delivered).toBe(0);
+  const next = new Date('2026-12-03T09:01Z');
+  await Promise.all([deliverWeeklyReports(next, transport), deliverWeeklyReports(next, transport)]);
+  await sendClaimedEmail(db, abandoned, transport, next);
+  expect(messages.map((row) => row.idempotencyKey)).toEqual([key]);
+  const [record] = await db
+    .select()
+    .from(schema.emailDelivery)
+    .where(eq(schema.emailDelivery.idempotencyKey, key));
+  expect(record?.providerId).toBe('recovered');
+  expect(record?.status).toBe('sent');
+});
+
+it('recovers an accepted report after the acknowledgment is lost without a second provider send', async () => {
+  await createWorkspace();
+  const at = new Date('2026-11-30T10:00Z');
+  const accepted = new Map<string, string>();
+  const entered = Promise.withResolvers<void>();
+  const lost = Promise.withResolvers<void>();
+  let attempts = 0;
+  const transport: EmailTransport = {
+    send: async (message) => {
+      attempts++;
+      const original = accepted.get(message.idempotencyKey);
+      if (original) {
+        expect(JSON.stringify(message)).toBe(original);
+        return { providerId: 'same-receipt' };
+      }
+      accepted.set(message.idempotencyKey, JSON.stringify(message));
+      entered.resolve();
+      await lost.promise;
+      throw new Error('Lost acknowledgment');
+    },
+  };
+  const first = deliverWeeklyReports(at, transport);
+  try {
+    await entered.promise;
+    expect((await deliverWeeklyReports(new Date('2026-11-30T10:04Z'), transport)).delivered).toBe(
+      0,
+    );
+    const results = await Promise.all([
+      deliverWeeklyReports(new Date('2026-11-30T10:06Z'), transport),
+      deliverWeeklyReports(new Date('2026-11-30T10:06Z'), transport),
+    ]);
+    expect(results.reduce((total, row) => total + row.delivered, 0)).toBe(1);
+  } finally {
+    lost.resolve();
+    await first;
+  }
+  expect(attempts).toBe(2);
+  expect(accepted.size).toBe(1);
+  const [record] = await db.select().from(schema.emailDelivery);
+  expect(record?.status).toBe('sent');
+  expect(record?.providerId).toBe('same-receipt');
+  expect(await db.select().from(schema.notificationEmailReservation)).toHaveLength(1);
+});
+
+it('includes the active sprint series and filters restricted work', async () => {
+  const workspace = await createWorkspace();
+  const person = await addMember(workspace, 'member', { teamIds: [workspace.teamId] });
+  await db
+    .insert(schema.notificationSetting)
+    .values({ userId: workspace.admin.userId, digestEnabled: false });
+  const { team, states } = await createTeam(workspace.admin, { name: 'Hidden', key: 'HID' });
+  const hiddenState = states.find((state) => state.name === 'In Progress');
+  if (!hiddenState) throw new Error('Missing private team state');
+  const startsAt = new Date('2026-11-24T00:00Z');
+  const endsAt = new Date('2026-12-07T00:00Z');
+  const [sprint] = await db
+    .insert(schema.cycle)
+    .values([
+      {
+        id: crypto.randomUUID(),
+        organizationId: workspace.organizationId,
+        teamId: workspace.teamId,
+        number: 80,
+        name: 'Launch sprint',
+        startsAt,
+        endsAt,
+      },
+      {
+        id: crypto.randomUUID(),
+        organizationId: workspace.organizationId,
+        teamId: team.id,
+        number: 81,
+        name: 'Restricted sprint',
+        startsAt,
+        endsAt,
+      },
+    ])
+    .returning();
+  if (!sprint) throw new Error('Missing sprint');
+  for (const [teamId, estimate] of [
+    [workspace.teamId, 8],
+    [team.id, 100],
+  ] as const) {
+    const result = await createIssue(workspace.admin, { teamId, title: 'Scoped work', estimate });
+    await db
+      .update(schema.issue)
+      .set({
+        cycleId: sprint.id,
+        createdAt: startsAt,
+        stateId:
+          teamId === workspace.teamId ? stateNamed(workspace, 'In Progress').id : hiddenState.id,
+      })
+      .where(eq(schema.issue.id, result.issue.id));
+  }
+  const messages: EmailMessage[] = [];
+  await deliverWeeklyReports(new Date('2026-11-30T10:00Z'), {
+    send: (message) => {
+      messages.push(message);
+      return Promise.resolve({ providerId: 'ok' });
+    },
+  });
+  const mail = messages.find((message) => message.to === person.user.email);
+  expect(mail?.html).toContain('Launch sprint');
+  expect(mail?.html).not.toContain('Restricted sprint');
+  expect(mail?.text).toContain('Remaining 8');
+  expect(mail?.attachments?.map((file) => file.contentId)).toEqual([
+    'weekly-burn@orbit',
+    'sprint-80@orbit',
+  ]);
+  expect(mail?.html).toContain('sprint%3D80%26tab%3Dinsights');
+});
+
+it('stops replay before provider deduplication expires and respects a later unsubscribe', async () => {
+  const workspace = await createWorkspace();
+  let attempts = 0;
+  const transport: EmailTransport = {
+    send: () => {
+      attempts++;
+      throw new Error('Unknown provider outcome');
+    },
+  };
+  await deliverWeeklyReports(new Date('2026-11-30T10:00Z'), transport);
+  await db
+    .insert(schema.notificationSetting)
+    .values({ userId: workspace.admin.userId, digestEnabled: false });
+  await deliverWeeklyReports(new Date('2026-11-30T11:00Z'), transport);
+  expect(attempts).toBe(1);
+  await db
+    .update(schema.notificationSetting)
+    .set({ digestEnabled: true })
+    .where(eq(schema.notificationSetting.userId, workspace.admin.userId));
+  await deliverWeeklyReports(new Date('2026-12-01T10:01Z'), transport);
+  expect(attempts).toBe(1);
+});
+
+it('stops a payload conflict from starting another weekly send', async () => {
+  await createWorkspace();
+  let attempts = 0;
+  const transport: EmailTransport = {
+    send: () => {
+      attempts++;
+      throw internal('Key was used for another payload', { name: 'invalid_idempotent_request' });
+    },
+  };
+  await deliverWeeklyReports(new Date('2026-11-30T10:00Z'), transport);
+  await deliverWeeklyReports(new Date('2026-11-30T10:15Z'), transport);
+  const [record] = await db.select().from(schema.emailDelivery);
+  expect(record?.status).toBe('ambiguous');
+  expect(attempts).toBe(1);
 });

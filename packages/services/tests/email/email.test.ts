@@ -142,6 +142,7 @@ describe('templates', () => {
     const content = await digestEmail({
       organizationName: 'Acme',
       period: 'Week of 20 July',
+      settingsUrl: 'https://orbit.local/settings/notifications#email-subscriptions',
       sections: [
         {
           title: 'Completed',
@@ -158,6 +159,10 @@ describe('templates', () => {
     expect(content.subject).toBe('Acme digest: Week of 20 July');
     expect(content.html).toContain('https://orbit.local/issue/ORB-1');
     expect(content.html).toContain('https://orbit.local/issue/ORB-2');
+    for (const part of [content.html, content.text]) {
+      expect(part).toContain('https://orbit.local/settings/notifications#email-subscriptions');
+      expect(part).toContain('Manage or unsubscribe');
+    }
     expect(content.text).toContain('COMPLETED');
     expect(content.text).toContain('IN PROGRESS');
   });
