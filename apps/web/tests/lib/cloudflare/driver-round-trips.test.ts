@@ -12,12 +12,13 @@ const driverRoot = path.dirname(require.resolve('postgres/package.json'));
 const connectionModule = path.join(driverRoot, 'src/connection.js');
 
 const looseGuard =
-  "if (!oids[i] && values[i] !== null && !(typeof values[i] === 'number' && isFinite(values[i])))";
+  "if (!oids[i] && values[i] !== null && !(seen && typeof values[i] === 'number' && isFinite(values[i])))";
 
 type BindsBeforeDescription = (
   oids: number[],
   values: unknown[],
   options: { fetch_types?: boolean },
+  seen?: number[],
 ) => boolean;
 
 function bindsBeforeDescription(guard: string): BindsBeforeDescription {
@@ -25,6 +26,7 @@ function bindsBeforeDescription(guard: string): BindsBeforeDescription {
     'oids',
     'values',
     'options',
+    'seen',
     `for (let i = 0; i < oids.length; i++) { ${guard} return false } return true`,
   ) as BindsBeforeDescription;
 }
@@ -43,7 +45,9 @@ describe('the single round trip rewrite of the Postgres driver', () => {
     expect(rewritten([0], ['a'], { fetch_types: false })).toBe(true);
     expect(rewritten([0], ['a'], { fetch_types: true })).toBe(false);
     expect(rewritten([0], ['a'], {})).toBe(false);
-    expect(rewritten([0, 0], ['a', 3], { fetch_types: false })).toBe(true);
+    expect(rewritten([0, 0], ['a', 3], { fetch_types: false }, [25, 23])).toBe(true);
+    expect(rewritten([0, 0], ['a', 3], { fetch_types: false })).toBe(false);
+    expect(rewritten([0], ['a'], { fetch_types: false }, [25])).toBe(true);
     expect(rewritten([0], [new Date(0)], { fetch_types: false })).toBe(false);
     expect(rewritten([0], [['a']], { fetch_types: false })).toBe(false);
     expect(rewritten([0], [true], { fetch_types: false })).toBe(false);

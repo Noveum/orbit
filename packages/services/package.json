@@ -36,9 +36,9 @@
     "ioredis": "^6.1.0",
     "linkedom": "0.18.15",
     "lowlight": "^3",
-    "marked": "18.2.1",
-    "postgres": "^4.1.1",
-    "resend": "6.39.0",
+    "marked": "18.3.0",
+    "postgres": "^4.2.0",
+    "resend": "6.41.0",
     "zod": "4.6.7"
   },
   "peerDependencies": {

@@ -21,7 +21,7 @@
   },
   "devDependencies": {
     "@types/bun": "1.4.5",
-    "postgres": "^4.1.1",
+    "postgres": "^4.2.0",
     "typescript": "7.0.2"
   }
 }
