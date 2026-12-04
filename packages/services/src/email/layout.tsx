@@ -19,6 +19,7 @@ export const palette = {
   success: '#12724c',
   warning: '#96570c',
   danger: '#ba3237',
+  panel: '#f5f6f8',
   accentSoft: '#e6e8fa',
   text: '#1c1f27',
   muted: '#4b5060',
@@ -33,6 +34,7 @@ const dark = {
   success: '#4cb782',
   warning: '#f2c94c',
   danger: '#ea5a5f',
+  panel: '#18191d',
   accentSoft: '#1e2140',
   text: '#e4e4e6',
   muted: '#8a8f98',
@@ -45,6 +47,7 @@ const dark = {
 const theme = `
 @media (prefers-color-scheme: dark) {
   .canvas, .canvas > table > tbody > tr > td { background-color: ${dark.canvas} !important; }
+  .panel { background-color: ${dark.panel} !important; }
   .sheet { background-color: ${dark.surface} !important; }
   .ink { color: ${dark.text} !important; }
   .muted { color: ${dark.muted} !important; }
@@ -82,6 +85,79 @@ export const cardStyle = {
   padding: '18px',
 };
 export const mono = "'SFMono-Regular', Consolas, 'Liberation Mono', monospace";
+
+export function Panel({ children }: { children: ReactNode }) {
+  return (
+    <table
+      role="presentation"
+      width="100%"
+      cellPadding="0"
+      cellSpacing="0"
+      style={{ tableLayout: 'fixed', marginBottom: '10px' }}
+    >
+      <tbody>
+        <tr>
+          <td
+            className="rule"
+            style={{ border: `1px solid ${palette.border}`, borderRadius: '9px', padding: '14px' }}
+          >
+            {children}
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  );
+}
+
+export function Fields({
+  items,
+  large = false,
+}: {
+  items: readonly { label: string; value: string | number }[];
+  large?: boolean;
+}) {
+  return (
+    <table
+      role="presentation"
+      width="100%"
+      cellPadding="0"
+      cellSpacing="0"
+      style={{ tableLayout: 'fixed' }}
+    >
+      <tbody>
+        <tr>
+          {items.map(({ label, value }, index) => (
+            <td
+              key={label}
+              className="panel rule"
+              style={{
+                backgroundColor: palette.panel,
+                padding: large ? '10px 7px' : '7px',
+                verticalAlign: 'top',
+                borderLeft: index ? `1px solid ${palette.border}` : undefined,
+              }}
+            >
+              <span className="muted" style={{ ...mutedStyle, fontSize: '11px', display: 'block' }}>
+                {label}
+              </span>{' '}
+              <strong
+                className="ink"
+                style={{
+                  display: 'block',
+                  fontSize: large ? '23px' : '13px',
+                  lineHeight: '1.35',
+                  color: palette.text,
+                }}
+              >
+                {value}
+              </strong>
+            </td>
+          ))}
+        </tr>
+      </tbody>
+    </table>
+  );
+}
 
 export function Layout({
   preview,

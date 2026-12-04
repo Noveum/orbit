@@ -6,10 +6,12 @@ import { type EmailIssue, IssueSummary } from './issue-summary.tsx';
 import {
   buttonStyle,
   cardStyle,
+  Fields,
   Layout,
   LinkLine,
   mono,
   mutedStyle,
+  Panel,
   palette,
   paragraphStyle,
 } from './layout.tsx';
@@ -186,8 +188,16 @@ export async function inviteEmail(props: InviteProps): Promise<EmailContent> {
       heading={`Join ${props.organizationName}`}
     >
       <Text className="ink" style={paragraphStyle}>
-        {props.inviterName} invited you to join {props.organizationName} on Orbit as a {props.role}.
+        {props.inviterName} invited you to join their workspace on Orbit.
       </Text>
+      <Panel>
+        <Fields
+          items={[
+            { label: 'Workspace', value: props.organizationName },
+            { label: 'Access role', value: props.role },
+          ]}
+        />
+      </Panel>
       <Button href={props.acceptUrl} className="fill" style={buttonStyle}>
         Accept invitation
       </Button>
@@ -377,10 +387,12 @@ const eventActions = new Map([
 function ConversationExcerpt({ actor, text }: { actor?: string | undefined; text: string }) {
   return (
     <Section
-      className="rule"
+      className="panel"
       style={{
+        backgroundColor: palette.panel,
+        borderRadius: '6px',
         borderLeft: `3px solid ${palette.accent}`,
-        padding: '2px 0 2px 14px',
+        padding: '14px',
         margin: '0 0 20px',
       }}
     >
@@ -399,6 +411,7 @@ function ConversationExcerpt({ actor, text }: { actor?: string | undefined; text
 export async function notificationEmail(event: {
   readonly settingsUrl: string;
   readonly actorName?: string;
+  readonly occurredAt?: Date | null;
   readonly issue?: EmailIssue | null;
   readonly title: string;
   readonly body: string;
@@ -411,6 +424,16 @@ export async function notificationEmail(event: {
   const conversationAction = conversationActions.get(event.type);
   const action = conversationAction ?? eventActions.get(event.type) ?? 'Open in Orbit';
   const body = conversationAction ? summarize(event.body.slice(0, 4000), 520) : event.body;
+  const time = event.occurredAt?.toLocaleString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone: 'UTC',
+    timeZoneName: 'short',
+  });
+  const byline = [event.actorName, time].filter(Boolean).join(' · ');
   const html = await render(
     <Layout
       category={category}
@@ -423,7 +446,12 @@ export async function notificationEmail(event: {
         </Link>
       }
     >
-      {body && conversationAction && <ConversationExcerpt actor={event.actorName} text={body} />}
+      {body && conversationAction && <ConversationExcerpt actor={byline} text={body} />}
+      {byline && !(body && conversationAction) && (
+        <Text className="muted" style={{ ...mutedStyle, margin: '0 0 12px' }}>
+          {byline}
+        </Text>
+      )}
       {body && !conversationAction && body !== event.issue?.title && (
         <Section className="tint" style={cardStyle}>
           <Text className="ink" style={{ ...paragraphStyle, margin: 0, whiteSpace: 'pre-wrap' }}>
@@ -442,15 +470,16 @@ export async function notificationEmail(event: {
     html,
     text: [
       event.title,
-      conversationAction ? event.actorName : null,
+      byline,
       body,
       ...(event.issue
         ? [
             event.issue.title,
             event.issue.description,
             event.issue.due,
-            event.issue.meta,
+            [event.issue.state, event.issue.priority, event.issue.estimate].join(' · '),
             event.issue.project,
+            `Updated ${event.issue.updated}`,
           ]
         : []),
       event.url,

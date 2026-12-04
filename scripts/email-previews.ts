@@ -34,12 +34,12 @@ const issue = {
   url: link('/issue/ENG-142'),
 };
 const actorName = 'Maya Chen';
+const occurredAt = new Date('2026-11-30T09:45:00Z');
 const email = 'ada@example.com';
 const excerpt =
   'The new switcher is ready for keyboard testing. Can you check the focus order before we ship?';
 const report: WeeklyReport = {
   workspace,
-  personalPoints: 8,
   settingsUrl: link('/settings/notifications'),
   issuesUrl: link('/my-issues'),
   projectsUrl: link('/projects'),
@@ -47,6 +47,7 @@ const report: WeeklyReport = {
   period: 'Nov 23 – Nov 29, 2026 · Asia/Kolkata',
   days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((label, i) => ({
     label,
+    personalPoints: [1, 3, 0, 2, 2, 0, 0][i] ?? 0,
     points: [3, 8, 5, 2, 6, 0, 0][i] ?? 0,
     issues: [1, 3, 2, 1, 2, 0, 0][i] ?? 0,
   })),
@@ -59,7 +60,10 @@ const report: WeeklyReport = {
         description:
           'Verify the rollback steps against a fresh workspace before the release window.',
         due: 'Due Nov 27, 2026',
-        meta: 'In review · High · 2 points',
+        state: 'In review',
+        priority: 'High',
+        estimate: '2 points',
+        updated: 'Nov 28, 2026',
         project: 'Workspace switcher · In progress',
         url: link('/issue/ENG-128'),
       },
@@ -74,7 +78,10 @@ const report: WeeklyReport = {
         description:
           'Restore the last active team and keep keyboard focus on the newly selected workspace.',
         due: 'Due Dec 1, 2026',
-        meta: 'In progress · High · 5 points',
+        state: 'In progress',
+        priority: 'High',
+        estimate: '5 points',
+        updated: 'Nov 28, 2026',
         project: 'Workspace switcher · In progress',
         url: link('/issue/ENG-142'),
       },
@@ -83,7 +90,10 @@ const report: WeeklyReport = {
         identifier: 'DES-31',
         description: 'Walk through the first-run flow with the keyboard and record any focus gaps.',
         due: 'Due Dec 3, 2026',
-        meta: 'Todo · Medium · 3 points',
+        state: 'Todo',
+        priority: 'Medium',
+        estimate: '3 points',
+        updated: 'Nov 28, 2026',
         project: 'Keyboard navigation · Planned',
         url: link('/issue/DES-31'),
       },
@@ -97,7 +107,10 @@ const report: WeeklyReport = {
         identifier: 'ENG-155',
         description: 'Capture the release owner, sign-off criteria and remaining follow-ups.',
         due: 'No due date',
-        meta: 'Backlog · Low · Unestimated',
+        state: 'Backlog',
+        priority: 'Low',
+        estimate: 'Unestimated',
+        updated: 'Nov 28, 2026',
         project: null,
         url: link('/issue/ENG-155'),
       },
@@ -106,7 +119,9 @@ const report: WeeklyReport = {
   projects: [
     {
       title: 'Keyboard navigation',
-      meta: 'Planned · At risk · Target Dec 11',
+      status: 'Planned',
+      health: 'at_risk',
+      target: 'Target Dec 11',
       scope: 10,
       overdue: 2,
       done: 4,
@@ -114,7 +129,9 @@ const report: WeeklyReport = {
     },
     {
       title: 'Workspace switcher',
-      meta: 'In progress · On track · Target Dec 4',
+      status: 'In progress',
+      health: 'on_track',
+      target: 'Target Dec 4',
       scope: 16,
       overdue: 1,
       done: 12,
@@ -173,7 +190,9 @@ await add(
     projects: [
       {
         title: 'Data retention rollout',
-        meta: 'In progress · Off track · Past target Nov 24',
+        status: 'In progress',
+        health: 'off_track',
+        target: 'Past target Nov 24',
         scope: 65,
         done: 27,
         overdue: 8,
@@ -181,7 +200,9 @@ await add(
       },
       {
         title: 'Identity migration',
-        meta: 'In progress · At risk · Target Dec 2',
+        status: 'In progress',
+        health: 'at_risk',
+        target: 'Target Dec 2',
         scope: 38,
         done: 23,
         overdue: 4,
@@ -189,7 +210,9 @@ await add(
       },
       {
         title: 'Keyboard navigation',
-        meta: 'Planned · At risk · Target Dec 11',
+        status: 'Planned',
+        health: 'at_risk',
+        target: 'Target Dec 11',
         scope: 10,
         done: 4,
         overdue: 2,
@@ -197,7 +220,9 @@ await add(
       },
       {
         title: 'Workspace switcher',
-        meta: 'In progress · On track · Target Dec 4',
+        status: 'In progress',
+        health: 'on_track',
+        target: 'Target Dec 4',
         scope: 16,
         done: 12,
         overdue: 1,
@@ -205,7 +230,9 @@ await add(
       },
       {
         title: 'Workspace permissions and cross-team reporting',
-        meta: 'In progress · On track · Target Dec 14',
+        status: 'In progress',
+        health: 'on_track',
+        target: 'Target Dec 14',
         scope: 29,
         done: 19,
         overdue: 0,
@@ -237,8 +264,7 @@ await add(
   'Quiet week',
   weeklyEmail({
     ...report,
-    personalPoints: 0,
-    days: report.days.map((day) => ({ ...day, issues: 0, points: 0 })),
+    days: report.days.map((day) => ({ ...day, issues: 0, points: 0, personalPoints: 0 })),
     projectTotal: 0,
     projects: [],
     upcoming: empty,
@@ -294,6 +320,10 @@ const destinations = {
   pr_closed: '/pulls/019b1a70-de00-7000-8000-000000000047',
   pr_checks_failed: pullPath,
 } satisfies Record<NotificationType, string>;
+const actors = new Map([
+  ['Jon', 'Jon Reyes'],
+  ['Maya', actorName],
+]);
 for (const type of NOTIFICATION_TYPES) {
   const [title, body] = events[type];
   await add(
@@ -302,7 +332,8 @@ for (const type of NOTIFICATION_TYPES) {
     NOTIFICATION_TYPE_LABELS[type],
     notificationEmail({
       type,
-      actorName,
+      occurredAt,
+      actorName: actors.get(title.split(' ')[0] ?? '') ?? 'Orbit',
       title,
       body,
       issue: destinations[type].startsWith('/issue/') ? (report.upcoming.rows[0] ?? null) : null,
@@ -317,6 +348,7 @@ await add(
   'Reply on a document',
   notificationEmail({
     type: 'comment_replied',
+    occurredAt,
     title: 'New reply on Release playbook',
     actorName: 'Jon Reyes',
     body: 'I checked the rollback section. Can we add **who owns the decision** before Thursday?',
@@ -332,6 +364,8 @@ await add(
   'Failed checks on a release',
   notificationEmail({
     type: 'pr_checks_failed',
+    occurredAt,
+    actorName: 'GitHub',
     title: 'Checks failed on the release candidate',
     body: 'northstar/web#46 · Commit a10ed72\nFailed: Keyboard navigation, Mobile viewport (timed out)',
     url: link(pullPath),

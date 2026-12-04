@@ -1,14 +1,19 @@
-import { Button, Heading, Img, Link, Section, Text } from '@react-email/components';
+import { Button, Heading, Link, Section, Text } from '@react-email/components';
 import { render, toPlainText } from '@react-email/render';
-import type { CSSProperties } from 'react';
-import { burnChartId, burnLine } from './burn-line.ts';
-import { type EmailIssue, IssueSummary } from './issue-summary.tsx';
-import { buttonStyle, Layout, mono, mutedStyle, palette } from './layout.tsx';
+import { BurnChart } from './burn-chart.tsx';
+import { type BurnDay, burnLine } from './burn-line.ts';
+import { displayStatus, type EmailIssue, IssueSummary } from './issue-summary.tsx';
+import { buttonStyle, Fields, Layout, mutedStyle, Panel, palette } from './layout.tsx';
 import type { EmailContent } from './templates.tsx';
 
-interface WeeklyRow {
+interface WeeklyProject {
   title: string;
-  meta: string;
+  status: string;
+  health: string;
+  target: string | null;
+  done: number;
+  scope: number;
+  overdue: number;
   url: string;
 }
 
@@ -19,11 +24,10 @@ export interface WeeklyList {
 
 export interface WeeklyReport {
   workspace: string;
-  personalPoints: number;
   period: string;
-  days: { label: string; issues: number; points: number }[];
+  days: BurnDay[];
   projectTotal: number;
-  projects: (WeeklyRow & { done: number; scope: number; overdue: number })[];
+  projects: WeeklyProject[];
   overdue: WeeklyList;
   upcoming: WeeklyList;
   assigned: WeeklyList;
@@ -32,22 +36,12 @@ export interface WeeklyReport {
   projectsUrl: string;
 }
 
-const rule = `1px solid ${palette.border}`;
-const rowStyle = { borderTop: rule, padding: '13px 0' };
 const linkStyle = {
   color: palette.accent,
   fontSize: '15px',
   fontWeight: 600,
   textDecoration: 'underline',
 };
-const labelStyle = { ...mutedStyle, fontSize: '12px', fontFamily: mono };
-const chartTable: CSSProperties = {
-  width: '100%',
-  tableLayout: 'fixed',
-  borderCollapse: 'collapse',
-  textAlign: 'center',
-};
-
 function SectionTitle({ children }: { children: string }) {
   return (
     <Heading
@@ -97,10 +91,55 @@ function WorkList({
   );
 }
 
+const healthTones = { on_track: 'success', at_risk: 'warning', off_track: 'danger' } as const;
+
+function ProjectCard({ project }: { project: WeeklyProject }) {
+  const tone = Object.hasOwn(healthTones, project.health)
+    ? healthTones[project.health as keyof typeof healthTones]
+    : 'muted';
+  return (
+    <Panel>
+      <table width="100%" role="presentation" cellPadding="0" cellSpacing="0">
+        <tbody>
+          <tr>
+            <td style={{ verticalAlign: 'top' }}>
+              <Link className="link" style={linkStyle} href={project.url}>
+                {project.title}
+              </Link>
+            </td>
+            <td width="76" align="right" style={{ verticalAlign: 'top' }}>
+              <strong className={tone} style={{ fontSize: '12px', color: palette[tone] }}>
+                {displayStatus(project.health)}
+              </strong>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <Text className="muted" style={{ ...mutedStyle, margin: '4px 0 10px' }}>
+        {project.status}
+        {project.target && ` · ${project.target}`}
+      </Text>
+      <Fields
+        items={[
+          {
+            label: 'Complete',
+            value: project.scope
+              ? `${Math.round((100 * project.done) / project.scope)}%`
+              : 'No issues',
+          },
+          { label: 'Issues done', value: `${project.done} of ${project.scope}` },
+          { label: 'Overdue', value: project.overdue },
+        ]}
+      />
+    </Panel>
+  );
+}
+
 export async function weeklyEmail(report: WeeklyReport): Promise<EmailContent> {
   const subject = `Your week in ${report.workspace}`.slice(0, 255);
   const issues = report.days.reduce((total, day) => total + day.issues, 0);
   const points = report.days.reduce((total, day) => total + day.points, 0);
+  const personal = report.days.reduce((total, day) => total + day.personalPoints, 0);
   const html = await render(
     <Layout
       category="Weekly report"
@@ -116,63 +155,17 @@ export async function weeklyEmail(report: WeeklyReport): Promise<EmailContent> {
         {report.period}
       </Text>
       <SectionTitle>Team burn</SectionTitle>
-      <Section className="rule" style={{ border: rule, borderRadius: '8px', padding: '16px' }}>
-        <Text
-          className="ink"
-          style={{
-            fontSize: '24px',
-            lineHeight: '1.2',
-            color: palette.text,
-            fontWeight: 600,
-            margin: '0 0 4px',
-          }}
-        >
-          {points} points completed
-        </Text>
-        <Text className="muted" style={mutedStyle}>
-          {issues} {issues === 1 ? 'issue' : 'issues'} completed across your teams. Your
-          contribution was {report.personalPoints}{' '}
-          {report.personalPoints === 1 ? 'point' : 'points'}.
-        </Text>
-        <Text className="muted" style={{ ...labelStyle, margin: '16px 0 4px' }}>
-          Points per day
-        </Text>
-        <Img
-          src={`cid:${burnChartId}`}
-          alt="Daily completed points. Exact values follow."
-          width="496"
-          style={{ display: 'block', width: '100%', height: 'auto' }}
+      <Panel>
+        <Fields
+          large
+          items={[
+            { label: 'Team points', value: points },
+            { label: 'Your points', value: personal },
+            { label: 'Issues done', value: issues },
+          ]}
         />
-        <table aria-label="Completed points by day" style={chartTable}>
-          <thead>
-            <tr>
-              {report.days.map((day) => (
-                <th
-                  key={day.label}
-                  scope="col"
-                  className="muted"
-                  style={{ ...mutedStyle, fontSize: '11px', fontWeight: 500 }}
-                >
-                  {day.label}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              {report.days.map((day) => (
-                <td
-                  key={day.label}
-                  className="ink"
-                  style={{ color: palette.text, fontFamily: mono, fontSize: '12px' }}
-                >
-                  {day.points}
-                </td>
-              ))}
-            </tr>
-          </tbody>
-        </table>
-      </Section>
+        <BurnChart days={report.days} />
+      </Panel>
       <WorkList
         title="Your overdue issues"
         list={report.overdue}
@@ -203,24 +196,8 @@ export async function weeklyEmail(report: WeeklyReport): Promise<EmailContent> {
           attention first.
         </Text>
       )}
-      {report.projects.map((row) => (
-        <Section key={row.url} className="rule" style={rowStyle}>
-          <Link className="link" href={row.url} style={linkStyle}>
-            {row.title}
-          </Link>
-          <Text className="muted" style={{ ...mutedStyle, margin: '4px 0' }}>
-            {row.meta}
-          </Text>
-          <Text className="ink" style={{ ...mutedStyle, color: palette.text }}>
-            {row.done} of {row.scope} issues complete ·{' '}
-            <span
-              className={row.overdue ? 'danger' : 'muted'}
-              style={{ color: row.overdue ? palette.danger : palette.muted }}
-            >
-              {row.overdue} overdue
-            </span>
-          </Text>
-        </Section>
+      {report.projects.map((project) => (
+        <ProjectCard key={project.url} project={project} />
       ))}
       {report.projectTotal === 0 ? (
         <Text className="muted" style={mutedStyle}>
@@ -237,6 +214,6 @@ export async function weeklyEmail(report: WeeklyReport): Promise<EmailContent> {
     subject,
     html,
     text: toPlainText(html),
-    attachments: [burnLine(report.days.map((day) => day.points))],
+    attachments: [burnLine(report.days)],
   };
 }

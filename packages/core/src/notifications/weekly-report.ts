@@ -90,7 +90,7 @@ export async function buildWeeklyReport(
       .limit(assignmentLimit);
     return {
       total: rows[0]?.total ?? 0,
-      rows: rows.map((row) => emailIssue(row, link(issueUrl(row.identifier)))),
+      rows: rows.map((row) => emailIssue(row, link(issueUrl(row.identifier)), timezone)),
     };
   }
   const counts = database
@@ -146,13 +146,13 @@ export async function buildWeeklyReport(
     projectsUrl: link('/projects'),
     projectTotal: projectRows[0]?.total ?? 0,
     period: `${label(start, dateStyle)} – ${label(addDays(monday, -1), { ...dateStyle, year: 'numeric' })} · ${timezone}`,
-    personalPoints: burn.reduce((sum, row) => sum + row.personalPoints, 0),
     days: Array.from({ length: 7 }, (_, offset) => {
       const date = addDays(start, offset);
       const values = burn.find((row) => row.day === date);
       return {
         label: label(date, { weekday: 'short' }),
         issues: values?.issues ?? 0,
+        personalPoints: values?.personalPoints ?? 0,
         points: values?.points ?? 0,
       };
     }),
@@ -165,15 +165,11 @@ export async function buildWeeklyReport(
       scope: row.scope,
       overdue: row.overdue,
       done: row.done,
-      meta: [
-        displayStatus(row.status),
-        displayStatus(row.health),
-        ...(row.target
-          ? [
-              `${row.target < today && !['completed', 'canceled'].includes(row.status) ? 'Past target' : 'Target'} ${label(row.target, dateStyle)}`,
-            ]
-          : []),
-      ].join(' · '),
+      status: displayStatus(row.status),
+      health: row.health,
+      target: row.target
+        ? `${row.target < today && !['completed', 'canceled'].includes(row.status) ? 'Past target' : 'Target'} ${label(row.target, dateStyle)}`
+        : null,
     })),
   };
 }

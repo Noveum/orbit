@@ -71,6 +71,19 @@ it('delivers one scoped Monday report with local-day burn, projects and distinct
       completedAt: new Date('2026-11-22T21:00:00Z'),
     })
     .where(eq(schema.issue.id, issue.id));
+  const teammateIssue = await createIssue(workspace.admin, {
+    teamId: workspace.teamId,
+    title: 'Teammate completion',
+  });
+  await db
+    .update(schema.issue)
+    .set({
+      estimate: 3,
+      assigneeId: workspace.admin.userId,
+      stateId: stateNamed(workspace, 'Done').id,
+      completedAt: new Date('2026-11-24T12:00:00Z'),
+    })
+    .where(eq(schema.issue.id, teammateIssue.issue.id));
   const sent: EmailMessage[] = [];
   const transport: EmailTransport = {
     send: (message) => {
@@ -87,10 +100,13 @@ it('delivers one scoped Monday report with local-day burn, projects and distinct
   expect(sent).toHaveLength(1);
   const [message] = sent;
   expect(message?.to).toBe(recipient.user.email);
-  expect(message?.text).toContain('5 points completed');
-  expect(message?.html).toContain('Your contribution was');
-  expect(message?.text).toMatch(/contribution was\s+5 points/);
-  expect(message?.text).toMatch(/1 of 3 issues complete\s*·\s*1 overdue/);
+  expect(message?.text).toContain('Team points 8');
+  expect(message?.text).toContain('Your points 5');
+  expect(message?.text).toContain('Issues done 2');
+  expect(message?.text).toMatch(/TEAM\s+5\s+3\s+0\s+0\s+0\s+0\s+0/);
+  expect(message?.text).toMatch(/YOU\s+5\s+0\s+0\s+0\s+0\s+0\s+0/);
+  expect(message?.text).toMatch(/ISSUES\s+1\s+1\s+0\s+0\s+0\s+0\s+0/);
+  expect(message?.text).toMatch(/Complete 33%\s+Issues done 1 of 3\s+Overdue 1/);
   expect(message?.text).toContain('Late handoff');
   expect(message?.text).toContain('Monday review');
   expect(message?.text).toContain('Write release notes');
@@ -102,8 +118,8 @@ it('delivers one scoped Monday report with local-day burn, projects and distinct
   expect(message?.text).toContain('Visible project 8');
   expect(message?.text).not.toContain('Visible project 7');
   expect(message?.text).toContain('Verify rollback before release.');
-  expect(message?.text).toContain('High · 3 points');
-  expect(message?.text).toContain('High · 0 points');
+  expect(message?.text).toMatch(/Priority High\s+Estimate 3 points/);
+  expect(message?.text).toMatch(/Priority High\s+Estimate 0 points/);
   expect(message?.text).toContain('Launch · Backlog');
   expect(message?.html).toContain(`/open/${workspace.admin.organizationId}?next=%2Fissue%2F`);
   expect(message?.attachments?.[0]?.content.slice(0, 8)).toBe('iVBORw0K');
