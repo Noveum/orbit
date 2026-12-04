@@ -7,6 +7,8 @@ export interface SprintReport {
   number: number;
   name: string;
   url: string;
+  actualPace: number | null;
+  unestimated: number;
   days: {
     date: string;
     calendarDay: number;
@@ -52,6 +54,7 @@ export function SprintCard({
   const first = sprint.days[0];
   const last = sprint.days.at(-1);
   const observed = sprint.days.filter((day) => day.remaining !== null);
+  const baseline = observed[0];
   const current = observed.at(-1);
   const cell = {
     ...mutedStyle,
@@ -78,6 +81,22 @@ export function SprintCard({
               { label: 'Ideal remaining', value: Math.round(current.ideal * 10) / 10 },
             ]}
           />
+          {baseline && (
+            <Text className="muted" style={{ ...mutedStyle, margin: '8px 0' }}>
+              First observed scope on {shortDate(baseline.date)} · {baseline.scope} pts
+              <br />
+              Completed in scope · {(current.scope ?? 0) - (current.remaining ?? 0)} pts
+              {sprint.actualPace != null &&
+                ` · ${sprint.actualPace.toFixed(1)} pts per working day`}
+              {sprint.unestimated > 0 && (
+                <>
+                  <br />
+                  {sprint.unestimated} {sprint.unestimated === 1 ? 'issue has' : 'issues have'} no
+                  estimate. Sprint Insights counts each as 1 point.
+                </>
+              )}
+            </Text>
+          )}
           <Plot id={chartId} ceiling={ceiling} actual="Remaining" comparison="Ideal" />
           {first && last && (
             <table role="presentation" width="100%" cellPadding="0" cellSpacing="0">

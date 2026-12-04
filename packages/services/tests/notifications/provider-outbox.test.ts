@@ -219,6 +219,15 @@ describe('durable notification provider delivery', () => {
             );
           expect(delivery?.status).toBe(scenario === 'current' ? 'delivered' : 'unavailable');
           if (scenario === 'current') expect(requests[0]).toContain('Commit old-hea');
+          if (scenario === 'current' && channel === 'email') {
+            const message = JSON.parse(requests[0] ?? '{}');
+            for (const content of [message.html, message.text]) {
+              expect(content).toContain('https://github.com/example/repository/pull/42');
+              expect(content).toContain(
+                `/open/${fixture.organizationId}?next=%2Fpulls%2F${pullId}`,
+              );
+            }
+          }
           if (scenario !== 'current') {
             expect(delivery?.lastError).toBe('github_check_failure_superseded');
             expect(delivery?.sendStartedAt).toBeNull();

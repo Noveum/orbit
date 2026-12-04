@@ -2,7 +2,7 @@ import { and, asc, db, desc, eq, gt, inArray, isNull, lte, or, type SQL, schema 
 import type { AnalyticsQuery, FilterGroup, FilterNode } from '@orbit/shared';
 import type { Principal } from '@orbit/shared/policy';
 import { assertCan, can } from '@orbit/shared/policy';
-import { sprintLabel } from '@orbit/shared/utils';
+import { sprintActualPace, sprintLabel } from '@orbit/shared/utils';
 import type { Executor } from '../internal.ts';
 import {
   type AnalyticsServiceContext,
@@ -1062,11 +1062,18 @@ export async function activeSprintBurn(
   return cycles.flatMap((cycle) => {
     const facts = loaded.facts.get(cycle.id);
     if (!facts) return [];
+    const burn = burnFor(facts, 'points', now, null);
+    const unestimated = facts.issues.filter(
+      (fact) =>
+        committedAt(fact, facts, now, now) && insideAt(fact, now) && estimateAt(fact, now) === null,
+    ).length;
     return [
       {
         name: sprintLabel(cycle),
         number: cycle.number,
-        days: burnFor(facts, 'points', now, null).map((day) => ({
+        actualPace: sprintActualPace(burn),
+        unestimated,
+        days: burn.map((day) => ({
           date: day.date,
           remaining: day.available && !day.future ? day.remaining : null,
           ideal: day.ideal,

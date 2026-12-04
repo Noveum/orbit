@@ -309,6 +309,13 @@
       "when": 1796361487636,
       "tag": "0043_weekly_delivery_leases",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796372685131,
+      "tag": "0044_developer_week_activity_indexes",
+      "breakpoints": true
     }
   ]
 }

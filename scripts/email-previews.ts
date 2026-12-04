@@ -39,6 +39,15 @@ const occurredAt = new Date('2026-11-30T09:45:00Z');
 const email = 'ada@example.com';
 const excerpt =
   'The new switcher is ready for keyboard testing. Can you check the focus order before we ship?';
+function work(
+  identifier: string,
+  title: string,
+  project: string | null,
+  estimate: number | null,
+  detail: string,
+) {
+  return { identifier, title, project, estimate, detail, url: link(`/issue/${identifier}`) };
+}
 const report: WeeklyReport = {
   workspace,
   settingsUrl,
@@ -48,6 +57,8 @@ const report: WeeklyReport = {
     {
       number: 18,
       name: 'Sprint 18 · Workspace navigation',
+      actualPace: 16 / 6,
+      unestimated: 2,
       url: link('/sprints?sprint=18&tab=insights&measure=points'),
       days: Array.from({ length: 14 }, (_, index) => ({
         date: new Date(Date.UTC(2026, 10, 23 + index)).toISOString().slice(0, 10),
@@ -62,10 +73,60 @@ const report: WeeklyReport = {
   period: 'Nov 23 – Nov 29, 2026 · Asia/Kolkata',
   days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((label, i) => ({
     label,
-    personalPoints: [1, 3, 0, 2, 2, 0, 0][i] ?? 0,
+    personalPoints: [0, 3, 0, 0, 5, 0, 0][i] ?? 0,
     points: [3, 8, 5, 2, 6, 0, 0][i] ?? 0,
     issues: [1, 3, 2, 1, 2, 0, 0][i] ?? 0,
   })),
+  developer: {
+    completed: {
+      total: 3,
+      rows: [
+        work(
+          'ENG-137',
+          'Restore focus after switching teams',
+          'Keyboard navigation',
+          5,
+          'Completed Nov 27',
+        ),
+        work(
+          'ENG-132',
+          'Add the workspace shortcut to Help',
+          'Workspace switcher',
+          null,
+          'Completed Nov 25',
+        ),
+        work(
+          'ENG-119',
+          'Keep the selected workspace on refresh',
+          'Workspace switcher',
+          3,
+          'Completed Nov 24',
+        ),
+      ],
+    },
+    workedOn: {
+      total: 2,
+      rows: [
+        work('ENG-142', issue.issueTitle, 'Workspace switcher', 5, 'Updated status · Nov 28'),
+        work(
+          'ENG-128',
+          'Review the migration checklist',
+          'Workspace switcher',
+          2,
+          'Commented · Nov 27',
+        ),
+      ],
+    },
+    unestimated: {
+      total: 1,
+      rows: [work('ENG-155', 'Document the handoff', null, null, 'Backlog')],
+    },
+    points: 8,
+    previousPoints: 5,
+    unestimatedCompleted: 1,
+    openCount: 4,
+    openPoints: 10,
+  },
   overdue: {
     total: 1,
     rows: [
@@ -138,6 +199,9 @@ const report: WeeklyReport = {
       health: 'at_risk',
       target: 'Target Dec 11',
       scope: 10,
+      weekDone: 4,
+      weekPoints: 10,
+      unestimatedOpen: 1,
       overdue: 2,
       done: 4,
       url: link('/projects/keyboard-navigation'),
@@ -148,6 +212,9 @@ const report: WeeklyReport = {
       health: 'on_track',
       target: 'Target Dec 4',
       scope: 16,
+      weekDone: 5,
+      weekPoints: 14,
+      unestimatedOpen: 2,
       overdue: 1,
       done: 12,
       url: link('/projects/workspace-switcher'),
@@ -202,6 +269,25 @@ await add(
   weeklyEmail({
     ...report,
     projectTotal: 148,
+    developer: {
+      ...report.developer,
+      openCount: 33,
+      openPoints: 89,
+      unestimated: {
+        total: 4,
+        rows: [
+          ...report.developer.unestimated.rows,
+          work(
+            'ENG-201',
+            'Audit the retention defaults',
+            'Data retention rollout',
+            null,
+            'In review',
+          ),
+          work('ENG-205', 'Test expired workspace invitations', 'Identity migration', null, 'Todo'),
+        ],
+      },
+    },
     projects: [
       {
         title: 'Data retention rollout',
@@ -209,6 +295,9 @@ await add(
         health: 'off_track',
         target: 'Past target Nov 24',
         scope: 65,
+        weekDone: 0,
+        weekPoints: 0,
+        unestimatedOpen: 5,
         done: 27,
         overdue: 8,
         url: link('/projects/data-retention'),
@@ -219,6 +308,9 @@ await add(
         health: 'at_risk',
         target: 'Target Dec 2',
         scope: 38,
+        weekDone: 0,
+        weekPoints: 0,
+        unestimatedOpen: 3,
         done: 23,
         overdue: 4,
         url: link('/projects/identity-migration'),
@@ -229,6 +321,9 @@ await add(
         health: 'at_risk',
         target: 'Target Dec 11',
         scope: 10,
+        weekDone: 4,
+        weekPoints: 10,
+        unestimatedOpen: 1,
         done: 4,
         overdue: 2,
         url: link('/projects/keyboard-navigation'),
@@ -239,6 +334,9 @@ await add(
         health: 'on_track',
         target: 'Target Dec 4',
         scope: 16,
+        weekDone: 5,
+        weekPoints: 14,
+        unestimatedOpen: 2,
         done: 12,
         overdue: 1,
         url: link('/projects/workspace-switcher'),
@@ -249,6 +347,9 @@ await add(
         health: 'on_track',
         target: 'Target Dec 14',
         scope: 29,
+        weekDone: 0,
+        weekPoints: 0,
+        unestimatedOpen: 1,
         done: 19,
         overdue: 0,
         url: link('/projects/workspace-permissions'),
@@ -280,6 +381,16 @@ await add(
   weeklyEmail({
     ...report,
     days: report.days.map((day) => ({ ...day, issues: 0, points: 0, personalPoints: 0 })),
+    developer: {
+      completed: empty,
+      workedOn: empty,
+      unestimated: empty,
+      points: 0,
+      previousPoints: 0,
+      unestimatedCompleted: 0,
+      openCount: 0,
+      openPoints: 0,
+    },
     sprints: [],
     projectTotal: 0,
     projects: [],
@@ -307,6 +418,7 @@ await add(
     inviterName: actorName,
     role: 'member',
     acceptUrl: `${base}/invite/sample`,
+    expiresAt: new Date('2026-12-14T09:45Z'),
   }),
 );
 const destinations = {
@@ -322,7 +434,7 @@ const destinations = {
   document_changed: docPath,
   doc_access_requested: docPath,
   doc_access_granted: docPath,
-  project_update: '/projects/workspace-switcher',
+  project_update: '/projects/workspace-switcher/activity',
   project_stale: '/projects/workspace-switcher',
   reminder_due: '/issue/ENG-142',
   triage_added: '/issue/ENG-142',
@@ -340,10 +452,31 @@ const actors = new Map([
   ['Jon', 'Jon Reyes'],
   ['Maya', actorName],
 ]);
+const githubPull = 'https://github.com/northstar/web/pull/46';
+const githubCheck = 'https://github.com/northstar/web/actions/runs/8400162/job/25090130';
+const githubDestinations: Partial<Record<NotificationType, string>> = {
+  pr_review_requested: githubPull,
+  pr_comment: `${githubPull}#issuecomment-2406010`,
+  pr_review_submitted: `${githubPull}#pullrequestreview-1600715`,
+  pr_approved: `${githubPull}#pullrequestreview-1600716`,
+  pr_merged: githubPull,
+  pr_closed: 'https://github.com/northstar/web/pull/47',
+  pr_checks_failed: githubCheck,
+};
+const templateOnly = new Set<NotificationType>([
+  'reaction',
+  'subscription_activity',
+  'triage_added',
+  'reminder_due',
+  'invite_accepted',
+  'member_joined',
+]);
 for (const type of NOTIFICATION_TYPES) {
   const [title, body] = events[type];
   await add(
-    'Live notifications',
+    templateOnly.has(type)
+      ? 'Event templates without an automatic trigger'
+      : 'Activity notifications',
     type,
     NOTIFICATION_TYPE_LABELS[type],
     notificationEmail({
@@ -354,12 +487,13 @@ for (const type of NOTIFICATION_TYPES) {
       body,
       issue: destinations[type].startsWith('/issue/') ? (report.upcoming.rows[0] ?? null) : null,
       url: link(destinations[type]),
+      externalUrl: githubDestinations[type] ?? null,
       settingsUrl,
     }),
   );
 }
 await add(
-  'Live notifications',
+  'Activity notifications',
   'document-discussion',
   'Reply on a document',
   notificationEmail({
@@ -375,7 +509,7 @@ await add(
   }),
 );
 await add(
-  'Live notifications',
+  'Activity notifications',
   'review-checks',
   'Failed checks on a release',
   notificationEmail({
@@ -385,6 +519,7 @@ await add(
     title: 'Checks failed on the release candidate',
     body: 'northstar/web#46 · Commit a10ed72\nFailed: Keyboard navigation, Mobile viewport (timed out)',
     url: link(pullPath),
+    externalUrl: githubCheck,
     settingsUrl,
   }),
 );
@@ -470,7 +605,7 @@ body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 -apple-syste
 const sheet=document.getElementById('email-theme'),source=sheet.textContent,control=document.getElementById('theme');
 function setTheme(dark){document.documentElement.dataset.theme=dark?'dark':'light';sheet.textContent=source.replace('@media (prefers-color-scheme: dark)','@media '+(dark?'all':'not all'));control.textContent=dark?'Light theme':'Dark theme';}
 setTheme(matchMedia('(prefers-color-scheme: dark)').matches);control.addEventListener('click',()=>setTheme(document.documentElement.dataset.theme!=='dark'));
-const dialog=document.querySelector('dialog');document.addEventListener('click',event=>{const link=event.target.closest('article a');if(!link)return;event.preventDefault();const url=new URL(link.href);dialog.querySelector('code').textContent=url.href;dialog.querySelector('p').textContent=url.searchParams.has('next')?'Opens '+url.searchParams.get('next')+' in Northstar.':'This example uses a sample invitation or account token.';dialog.showModal();});
+const dialog=document.querySelector('dialog');document.addEventListener('click',event=>{const link=event.target.closest('article a');if(!link)return;event.preventDefault();const url=new URL(link.href);dialog.querySelector('code').textContent=url.href;dialog.querySelector('p').textContent=url.hostname==='github.com'?'Opens the GitHub source for this notification.':url.searchParams.has('next')?'Opens '+url.searchParams.get('next')+' in Northstar.':'This example uses a sample invitation or account token.';dialog.showModal();});
 </script></body></html>`,
 );
 console.log(`Rendered ${previews.length} emails to ${output}`);

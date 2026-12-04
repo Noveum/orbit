@@ -7,7 +7,9 @@ import {
   sendClaimedEmail,
 } from '@orbit/services/email';
 import { internal } from '@orbit/shared';
+import { type IssueFixture, insertIssue } from '../../src/analytics/test-fixtures.ts';
 import { deliverWeeklyReports } from '../../src/notifications/weekly-delivery.ts';
+import { buildWeeklyReport } from '../../src/notifications/weekly-report.ts';
 import { createTeam } from '../../src/org/team-service.ts';
 import { addMember, createWorkspace, resetDatabase, stateNamed } from '../../src/test-support.ts';
 import { createIssue } from '../../src/work/issue-service.ts';
@@ -378,4 +380,161 @@ it('stops a payload conflict from starting another weekly send', async () => {
   const [record] = await db.select().from(schema.emailDelivery);
   expect(record?.status).toBe('ambiguous');
   expect(attempts).toBe(1);
+});
+
+it('counts credited completions, other contributions and current estimates in the recipient’s local week', async () => {
+  const workspace = await createWorkspace();
+  const { principal, user } = await addMember(workspace, 'guest');
+  const { organizationId } = workspace;
+  const { project } = await createProject(workspace.admin, {
+    name: 'Release',
+    teamIds: [workspace.teamId],
+  });
+  const { team } = await createTeam(workspace.admin, { name: 'Private', key: 'HID' });
+  const privateIssue = await createIssue(workspace.admin, {
+    teamId: team.id,
+    title: 'Restricted work',
+  });
+  const add = (number: number, values: Partial<IssueFixture> = {}) =>
+    insertIssue(workspace, {
+      number,
+      state: 'Backlog',
+      projectId: project.id,
+      assigneeId: user.id,
+      ...values,
+    });
+  const done = (number: number, at: string, estimate: number | null, assigneeId = user.id) =>
+    add(number, { state: 'Done', completedAt: new Date(at), estimate, assigneeId });
+  const start = '2026-11-22T18:30:00Z';
+  const end = '2026-11-29T18:30:00Z';
+  const estimatedLater = await done(1, start, 5);
+  const zeroAtCompletion = await done(2, '2026-11-23T20:00Z', null);
+  const reassigned = await done(3, '2026-11-24T20:00Z', 3, workspace.admin.userId);
+  const completed = await done(4, '2026-11-29T18:29:59Z', 8);
+  const previous = await done(5, '2026-11-22T18:29:59Z', 13);
+  await done(6, end, 13);
+  const teammate = await done(7, '2026-11-28T12:00Z', 4, workspace.admin.userId);
+  const changed = await add(10);
+  const created = await add(11);
+  const commented = await add(12);
+  const untouched = await add(13);
+  await add(14, { estimate: 0 });
+  await add(15, { estimate: 8 });
+  const activity = (issueId: string, field: string, date: string) => ({
+    id: crypto.randomUUID(),
+    organizationId,
+    issueId,
+    actorId: user.id,
+    actorName: user.name,
+    field,
+    createdAt: new Date(date),
+  });
+  await db.insert(schema.issueActivity).values([
+    {
+      ...activity(reassigned, 'assigneeId', end),
+      fromValue: { id: user.id },
+      toValue: { id: workspace.admin.userId },
+    },
+    { ...activity(estimatedLater, 'estimate', end), fromValue: null, toValue: 5 },
+    { ...activity(zeroAtCompletion, 'estimate', end), fromValue: 0, toValue: null },
+    { ...activity(completed, 'estimate', '2026-11-29T18:29:59Z'), fromValue: null, toValue: 5 },
+    { ...activity(completed, 'estimate', end), fromValue: 5, toValue: 3 },
+    { ...activity(completed, 'estimate', '2026-11-30T00:00Z'), fromValue: 3, toValue: 8 },
+    { ...activity(previous, 'estimate', end), fromValue: '2', toValue: 13 },
+    { ...activity(teammate, 'estimate', end), fromValue: { unknown: true }, toValue: 4 },
+    activity(changed, 'estimate', '2026-11-28T20:00Z'),
+    activity(created, 'created', '2026-11-25T20:00Z'),
+    activity(untouched, 'subscribed', '2026-11-29T13:00Z'),
+    { ...activity(untouched, 'description', '2026-11-29T13:00Z'), actorType: 'agent' },
+    activity(untouched, 'description', end),
+  ]);
+  const comment = (issueId: string, date: string) => ({
+    id: crypto.randomUUID(),
+    organizationId,
+    issueId,
+    authorId: user.id,
+    body: 'Release checks',
+    createdAt: new Date(date),
+  });
+  await db
+    .insert(schema.comment)
+    .values([
+      comment(changed, start),
+      comment(teammate, '2026-11-29T18:29:59Z'),
+      comment(commented, start),
+      comment(completed, '2026-11-29T15:00Z'),
+      comment(privateIssue.issue.id, '2026-11-29T17:00Z'),
+      { ...comment(untouched, '2026-11-24T22:00Z'), deletedAt: new Date(end) },
+      { ...comment(untouched, '2026-11-24T22:00Z'), authorId: workspace.admin.userId },
+    ]);
+  const report = await buildWeeklyReport(
+    db,
+    principal,
+    'Nova',
+    { monday: '2026-11-30', today: '2026-11-30', timezone: 'Asia/Kolkata' },
+    'https://orbit.example',
+    new Date('2026-11-30T04:00Z'),
+  );
+  const { developer } = report;
+  expect(developer).toMatchObject({
+    completed: { total: 4 },
+    workedOn: { total: 4 },
+    unestimated: { total: 4 },
+    points: 8,
+    previousPoints: 2,
+    unestimatedCompleted: 1,
+    openCount: 6,
+    openPoints: 8,
+  });
+  expect(developer.completed.rows.map((row) => [row.identifier, row.estimate, row.detail])).toEqual(
+    [
+      ['NOV-4', 5, 'Completed Nov 29'],
+      ['NOV-3', 3, 'Completed Nov 25'],
+      ['NOV-2', 0, 'Completed Nov 24'],
+    ],
+  );
+  expect(developer.workedOn.rows.map((row) => [row.identifier, row.detail])).toEqual([
+    ['NOV-7', 'Commented · Nov 29'],
+    ['NOV-10', 'Changed the estimate · Nov 29'],
+    ['NOV-11', 'Created · Nov 26'],
+  ]);
+  expect(developer.unestimated.rows.map((row) => [row.identifier, row.detail])).toEqual([
+    ['NOV-10', 'Backlog'],
+    ['NOV-11', 'Backlog'],
+    ['NOV-12', 'Backlog'],
+  ]);
+  expect(developer.workedOn.rows[0]).toMatchObject({
+    project: 'Release',
+    title: 'Issue 7',
+    url: expect.stringContaining(`/open/${organizationId}?next=%2Fissue%2FNOV-7`),
+  });
+  expect(report.projects.find((row) => row.title === 'Release')).toMatchObject({
+    weekDone: 5,
+    weekPoints: 12,
+    unestimatedOpen: 4,
+  });
+  await db.update(schema.user).set({ timezone: 'Asia/Kolkata' }).where(eq(schema.user.id, user.id));
+  await db
+    .insert(schema.notificationSetting)
+    .values({ userId: workspace.admin.userId, digestEnabled: false });
+  const messages: EmailMessage[] = [];
+  expect(
+    await deliverWeeklyReports(new Date('2026-11-30T04:00Z'), {
+      send: (mail) => {
+        messages.push(mail);
+        return Promise.resolve({ providerId: 'developer-week' });
+      },
+    }),
+  ).toEqual({ delivered: 1, failed: 0 });
+  const [mail] = messages;
+  expect(mail?.to).toBe(user.email);
+  expect(mail?.text).toContain('OTHER ISSUES YOU WORKED ON (4)');
+  expect(mail?.html).toContain('Changed the estimate · Nov 29 · Release · Unestimated');
+  expect(mail?.text).toContain('Changed the estimate · Nov 29 · Release · Unestimated');
+  expect(mail?.text).toContain('Last week · 5 issues closed · 12 estimated points');
+  expect(mail?.text).toContain('Completed Nov 29 · Release · 5 points');
+  expect(mail?.text).toContain('1 completed issue had no estimate');
+  expect(mail?.text).toMatch(/Team points 12\s+Your points 8/);
+  expect(mail?.text).toContain('6 assigned issues · 8 estimated points · 4 unestimated');
+  expect(mail?.text).not.toContain('Restricted work');
 });

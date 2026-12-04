@@ -277,6 +277,19 @@ export function randomUUIDv7(at?: Date): string {
   return at === undefined ? uuidv7() : uuidv7({ msecs: at.getTime() });
 }
 
+export function sprintActualPace(
+  burn: readonly {
+    workingDay: number | null;
+    future: boolean;
+    available: boolean;
+    completed: number;
+  }[],
+): number | null {
+  const current = burn.findLast((day) => !day.future && day.available && day.workingDay !== null);
+  if (current?.workingDay == null) return null;
+  return current.completed / Math.max(1, current.workingDay);
+}
+
 export function sprintLabel(sprint: { readonly name: string; readonly number: number }): string {
   const named = sprint.name.trim();
   return named.length > 0 ? named : `Sprint ${sprint.number}`;

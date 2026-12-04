@@ -10,6 +10,7 @@ import type { Executor } from '../internal.ts';
 import { addDays } from '../work/issue-predicates.ts';
 import { buildIssueWhere } from '../work/issue-query.ts';
 import { visibleProjectFilter } from '../work/project-service.ts';
+import { developerWork, estimateAtCompletion, localDateRange } from './developer-week.ts';
 
 const { issue, workflowState, project } = schema;
 const assignmentLimit = 4;
@@ -43,25 +44,24 @@ export async function buildWeeklyReport(
   const assigned = scope(principal.userId);
   const open = sql`${workflowState.category} not in ('completed','canceled')`;
   const day = sql<string>`(${issue.completedAt} at time zone ${timezone})::date::text`;
+  const inWeek = localDateRange(start, monday, timezone);
+  const bothWeeks = localDateRange(addDays(start, -7), monday, timezone);
+  const credited = sql`${completionAttributionPerson()} = ${principal.userId}`;
+  const completedThisWeek = sql`${workflowState.category} = 'completed' and ${inWeek(issue.completedAt)}`;
+  const creditedThisWeek = sql`${completedThisWeek} and ${credited}`;
   const daily = database
     .select({
       day,
       issues: count(),
       personalPoints:
-        sql<number>`coalesce(sum(${issue.estimate}) filter (where ${completionAttributionPerson()} = ${principal.userId}),0)`.mapWith(
+        sql<number>`coalesce(sum(${estimateAtCompletion}) filter (where ${credited}),0)`.mapWith(
           Number,
         ),
-      points: sql<number>`coalesce(sum(${issue.estimate}),0)`.mapWith(Number),
+      points: sql<number>`coalesce(sum(${estimateAtCompletion}),0)`.mapWith(Number),
     })
     .from(issue)
     .innerJoin(workflowState, eq(workflowState.id, issue.stateId))
-    .where(
-      and(
-        visible,
-        eq(workflowState.category, 'completed'),
-        sql`${issue.completedAt} >= (${start}::date::timestamp at time zone ${timezone}) and ${issue.completedAt} < (${monday}::date::timestamp at time zone ${timezone})`,
-      ),
-    )
+    .where(and(visible, eq(workflowState.category, 'completed'), bothWeeks(issue.completedAt)))
     .groupBy(sql`1`);
   const label = (date: string, options: Intl.DateTimeFormatOptions) =>
     new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { ...options, timeZone: 'UTC' });
@@ -99,6 +99,15 @@ export async function buildWeeklyReport(
     .select({
       projectId: issue.projectId,
       scope: count().as('scope'),
+      weekDone: sql<number>`count(*) filter (where ${completedThisWeek})`
+        .mapWith(Number)
+        .as('week_done'),
+      weekPoints: sql<number>`sum(${estimateAtCompletion}) filter (where ${completedThisWeek})`
+        .mapWith(Number)
+        .as('week_points'),
+      unestimatedOpen: sql<number>`count(*) filter (where ${open} and ${issue.estimate} is null)`
+        .mapWith(Number)
+        .as('unestimated_open'),
       overdue: sql<number>`count(*) filter (where ${open} and ${issue.dueDate} < ${today})`
         .mapWith(Number)
         .as('overdue'),
@@ -121,6 +130,9 @@ export async function buildWeeklyReport(
       target: project.targetDate,
       overdue: sql<number>`coalesce(${counts.overdue},0)`.mapWith(Number),
       done: sql<number>`coalesce(${counts.done},0)`.mapWith(Number),
+      weekDone: sql<number>`coalesce(${counts.weekDone},0)`.mapWith(Number),
+      weekPoints: sql<number>`coalesce(${counts.weekPoints},0)`.mapWith(Number),
+      unestimatedOpen: sql<number>`coalesce(${counts.unestimatedOpen},0)`.mapWith(Number),
       scope: sql<number>`coalesce(${counts.scope},0)`.mapWith(Number),
     })
     .from(project)
@@ -134,16 +146,31 @@ export async function buildWeeklyReport(
       asc(project.id),
     )
     .limit(projectLimit);
-  const [burn, projectRows, overdue, upcoming, other, sprints] = await Promise.all([
+  const [burn, projectRows, overdue, upcoming, other, sprints, work] = await Promise.all([
     daily,
     projects,
     assignments(sql`${issue.dueDate} < ${today}`),
     assignments(sql`${issue.dueDate} >= ${today} and ${issue.dueDate} < ${nextMonday}`),
     assignments(sql`(${issue.dueDate} is null or ${issue.dueDate} >= ${nextMonday})`),
     activeSprintBurn(database, principal, visible, asOf),
+    developerWork(
+      database,
+      principal,
+      { visible, assigned, open, accessibleProject, creditedThisWeek, inWeek },
+      timezone,
+      link,
+    ),
   ]);
   return {
     workspace,
+    developer: {
+      ...work,
+      points: burn.reduce((sum, day) => sum + (day.day >= start ? day.personalPoints : 0), 0),
+      previousPoints: burn.reduce(
+        (sum, day) => sum + (day.day < start ? day.personalPoints : 0),
+        0,
+      ),
+    },
     sprints: sprints.map((sprint) => ({
       ...sprint,
       url: link(`/sprints?sprint=${sprint.number}&tab=insights&measure=points`),
@@ -172,6 +199,9 @@ export async function buildWeeklyReport(
       scope: row.scope,
       overdue: row.overdue,
       done: row.done,
+      weekDone: row.weekDone,
+      weekPoints: row.weekPoints,
+      unestimatedOpen: row.unestimatedOpen,
       status: displayStatus(row.status),
       health: row.health,
       target: row.target

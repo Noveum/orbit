@@ -416,7 +416,8 @@ export function NotificationChannels(props: NotificationChannelsProps) {
           <span className="flex flex-col">
             <span className="font-medium text-dense text-text">Weekly email report</span>
             <span className="text-muted text-xs">
-              Monday's team progress, project status and your upcoming assignments.
+              Monday’s completed work, points, open estimates, sprint progress and upcoming
+              assignments.
             </span>
           </span>
           <Switch

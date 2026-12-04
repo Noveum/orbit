@@ -2,10 +2,13 @@ import { Heading, Link, Section, Text } from '@react-email/components';
 import { render, toPlainText } from '@react-email/render';
 import { BurnChart } from './burn-chart.tsx';
 import { type BurnDay, burnLine } from './burn-line.ts';
+import { DeveloperSummary, type DeveloperWeek, quantity } from './developer-week.tsx';
 import { displayStatus, type EmailIssue, IssueSummary } from './issue-summary.tsx';
 import { ActionButton, Fields, Layout, mutedStyle, Panel, palette } from './layout.tsx';
 import { SprintCard, type SprintReport, sprintPlot } from './sprint-burn.tsx';
 import type { EmailContent } from './templates.tsx';
+
+export type { DeveloperWeek, DeveloperWork } from './developer-week.tsx';
 
 interface WeeklyProject {
   title: string;
@@ -15,6 +18,9 @@ interface WeeklyProject {
   done: number;
   scope: number;
   overdue: number;
+  weekDone: number;
+  weekPoints: number;
+  unestimatedOpen: number;
   url: string;
 }
 
@@ -27,6 +33,7 @@ export interface WeeklyReport {
   workspace: string;
   period: string;
   days: BurnDay[];
+  developer: DeveloperWeek;
   sprints?: SprintReport[];
   projectTotal: number;
   projects: WeeklyProject[];
@@ -133,6 +140,13 @@ function ProjectCard({ project }: { project: WeeklyProject }) {
           { label: 'Overdue', value: project.overdue },
         ]}
       />
+      <p className="muted" style={{ ...mutedStyle, marginTop: '7px' }}>
+        Last week · {quantity(project.weekDone, 'issue')} closed ·{' '}
+        {quantity(project.weekPoints, 'estimated point')}
+        <br />
+        {quantity(project.unestimatedOpen, 'open issue')}{' '}
+        {project.unestimatedOpen === 1 ? 'needs' : 'need'} an estimate.
+      </p>
     </Panel>
   );
 }
@@ -141,13 +155,12 @@ export async function weeklyEmail(report: WeeklyReport): Promise<EmailContent> {
   const subject = `Your week in ${report.workspace}`.slice(0, 255);
   const issues = report.days.reduce((total, day) => total + day.issues, 0);
   const points = report.days.reduce((total, day) => total + day.points, 0);
-  const personal = report.days.reduce((total, day) => total + day.personalPoints, 0);
   const sprints = (report.sprints ?? []).map((sprint) => ({ sprint, ...sprintPlot(sprint) }));
   const html = await render(
     <Layout
       category="Weekly report"
       heading={subject}
-      preview={`${points} points completed · ${report.overdue.total} overdue · ${report.upcoming.total} due this week`}
+      preview={`${quantity(report.developer.completed.total, 'completion')} · ${quantity(report.developer.points, 'point')} credited to you · ${report.upcoming.total} due this week`}
       footer={
         <Link className="link" style={{ color: palette.accent }} href={report.settingsUrl}>
           Manage or unsubscribe from weekly emails
@@ -157,13 +170,15 @@ export async function weeklyEmail(report: WeeklyReport): Promise<EmailContent> {
       <Text className="muted" style={mutedStyle}>
         {report.period}
       </Text>
+      <SectionTitle>Your work last week</SectionTitle>
+      <DeveloperSummary week={report.developer} />
       <SectionTitle>Team burn</SectionTitle>
       <Panel>
         <Fields
           large
           items={[
             { label: 'Team points', value: points },
-            { label: 'Your points', value: personal },
+            { label: 'Your points', value: report.developer.points },
             { label: 'Issues done', value: issues },
           ]}
         />

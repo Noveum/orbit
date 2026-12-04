@@ -222,11 +222,15 @@ describe('replies', () => {
 
 describe('mentions in an issue description', () => {
   it('notifies on create', async () => {
-    const issue = await newIssue('Ship the hub', `Owner is @${grace.user.handle}`);
+    const issue = await newIssue(
+      'Ship the hub',
+      `${'Setup notes. '.repeat(40)}\nOwner is @${grace.user.handle}`,
+    );
     const rows = await inboxOf(grace.user.id);
     expect(rows).toHaveLength(1);
     expect(rows[0]?.type).toBe('mention');
     expect(rows[0]?.url).toBe(`/issue/${issue.identifier}`);
+    expect(rows[0]?.body).toBe(`Owner is @${grace.user.handle}`);
   });
 
   it('notifies only the handles an edit introduced', async () => {
@@ -286,6 +290,19 @@ describe('assignment and status', () => {
 });
 
 describe('docs', () => {
+  it('includes the changed passage in a document update for a subscriber', async () => {
+    const unchanged = 'Background. '.repeat(60);
+    const { doc } = await createDoc(workspace.admin, {
+      visibility: 'workspace',
+      title: 'Runbook',
+      content: `${unchanged}\nOld command`,
+    });
+    await updateDoc(grace.principal, doc.id, { content: `${unchanged}\nUse the new command` });
+    const [event] = await inboxOf(workspace.admin.userId);
+    expect(event?.type).toBe('document_changed');
+    expect(event?.body).toBe('Use the new command');
+  });
+
   it('notifies a mentioned teammate on doc creation', async () => {
     const { doc } = await createDoc(workspace.admin, {
       visibility: 'workspace',

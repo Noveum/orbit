@@ -68,10 +68,15 @@ describe('templates', () => {
       inviterName: 'Ada',
       role: 'admin',
       acceptUrl: 'https://orbit.local/invite/xyz',
+      expiresAt: new Date('2026-12-14T18:30:00Z'),
     });
     expect(content.subject).toBe('Ada invited you to Acme on Orbit');
     expect(content.html).toContain('https://orbit.local/invite/xyz');
     expect(content.text).toContain('admin');
+    for (const part of [content.html, content.text]) {
+      expect(part).toContain('Dec 14, 2026');
+      expect(part).toContain('6:30 PM UTC');
+    }
   });
 
   it('renders the invite accepted email', async () => {
@@ -123,6 +128,24 @@ describe('templates', () => {
       expect(part).not.toContain('hidden tail');
     }
     expect(message.html).toContain('View reply');
+  });
+
+  it('opens the exact pull request comment and keeps the linked Orbit issue', async () => {
+    const orbitUrl = 'https://orbit.local/open/example?next=%2Fissue%2FENG-42';
+    const commentUrl = 'https://github.com/example/repo/pull/7#discussion_r123';
+    const message = await notificationEmail({
+      type: 'pr_comment',
+      title: 'New inline comment on Fix navigation',
+      actorName: 'Grace',
+      body: 'Can we cover keyboard navigation?',
+      url: orbitUrl,
+      externalUrl: commentUrl,
+      settingsUrl: 'https://orbit.local/settings/notifications',
+    });
+    expect(message.html).toContain(`href="${commentUrl}"`);
+    expect(message.html).toContain(`href="${orbitUrl}"`);
+    expect(message.text).toContain(`Open pull request discussion: ${commentUrl}`);
+    expect(message.text).toContain(`Open in Orbit: ${orbitUrl}`);
   });
 
   it('renders the comment email', async () => {

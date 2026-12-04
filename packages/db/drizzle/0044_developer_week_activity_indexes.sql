@@ -1,0 +1,2 @@
+CREATE INDEX "comment_author_week_idx" ON "comment" USING btree ("organization_id","author_id","created_at") WHERE "comment"."deleted_at" is null;--> statement-breakpoint
+CREATE INDEX "issue_activity_actor_week_idx" ON "issue_activity" USING btree ("organization_id","actor_id","created_at");

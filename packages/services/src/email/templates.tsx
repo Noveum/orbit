@@ -39,6 +39,7 @@ export interface InviteProps {
   readonly inviterName: string;
   readonly role: string;
   readonly acceptUrl: string;
+  readonly expiresAt?: Date;
 }
 
 interface SubscriptionProps {
@@ -197,10 +198,20 @@ export async function resetPasswordEmail(props: ResetPasswordProps): Promise<Ema
 
 export async function inviteEmail(props: InviteProps): Promise<EmailContent> {
   const subject = `${props.inviterName} invited you to ${props.organizationName} on Orbit`;
+  const expires = props.expiresAt?.toLocaleString('en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone: 'UTC',
+    timeZoneName: 'short',
+  });
+  const expiration = expires ? `This invitation expires ${expires}.` : null;
   const html = await render(
     <Layout
       category="Workspace invitation"
-      footer="This invitation was sent by a member of the workspace."
+      footer={expiration ?? 'This invitation was sent by a member of the workspace.'}
       preview={subject}
       heading={`Join ${props.organizationName}`}
     >
@@ -227,6 +238,7 @@ export async function inviteEmail(props: InviteProps): Promise<EmailContent> {
       '',
       'Accept the invitation:',
       props.acceptUrl,
+      ...(expiration ? ['', expiration] : []),
     ].join('\n'),
   };
 }
@@ -404,6 +416,10 @@ const eventActions = new Map([
   ['doc_access_granted', 'Open document'],
   ['pr_review_requested', 'Review pull request'],
   ['pr_checks_failed', 'View failing checks'],
+  ['pr_review_submitted', 'Read review'],
+  ['pr_approved', 'View approval'],
+  ['pr_merged', 'View merged pull request'],
+  ['pr_closed', 'View closed pull request'],
   ['project_update', 'Read project update'],
   ['project_stale', 'Open project'],
 ]);
@@ -441,12 +457,17 @@ export async function notificationEmail(event: {
   readonly body: string;
   readonly type: string;
   readonly url: string;
+  readonly externalUrl?: string | null;
 }): Promise<EmailContent> {
   const category = Object.hasOwn(NOTIFICATION_TYPE_LABELS, event.type)
     ? NOTIFICATION_TYPE_LABELS[event.type as NotificationType]
     : 'Workspace activity';
   const conversationAction = conversationActions.get(event.type);
-  const action = conversationAction ?? eventActions.get(event.type) ?? 'Open in Orbit';
+  const sourceUrl = event.externalUrl && event.externalUrl !== event.url ? event.externalUrl : null;
+  const action =
+    conversationAction ??
+    eventActions.get(event.type) ??
+    (sourceUrl ? 'View source' : 'Open in Orbit');
   const body = conversationAction ? summarize(event.body.slice(0, 4000), 520) : event.body;
   const time = event.occurredAt?.toLocaleString('en-US', {
     month: 'short',
@@ -480,7 +501,14 @@ export async function notificationEmail(event: {
         </Section>
       )}
       {event.issue && <IssueSummary row={event.issue} />}
-      <ActionButton href={event.url}>{action}</ActionButton>
+      <ActionButton href={sourceUrl ?? event.url}>{action}</ActionButton>
+      {sourceUrl && (
+        <Text style={paragraphStyle}>
+          <Link className="link" href={event.url} style={{ color: palette.accent }}>
+            Open in Orbit
+          </Link>
+        </Text>
+      )}
     </Layout>,
   );
   return {
@@ -492,7 +520,7 @@ export async function notificationEmail(event: {
       body,
       ...(event.issue
         ? [
-            event.issue.title,
+            `${event.issue.identifier} ${event.issue.title}`,
             event.issue.description,
             event.issue.due,
             [event.issue.state, event.issue.priority, event.issue.estimate].join(' · '),
@@ -500,7 +528,7 @@ export async function notificationEmail(event: {
             `Updated ${event.issue.updated}`,
           ]
         : []),
-      event.url,
+      ...(sourceUrl ? [`${action}: ${sourceUrl}`, `Open in Orbit: ${event.url}`] : [event.url]),
       subscriptionLabel,
       event.settingsUrl,
     ]

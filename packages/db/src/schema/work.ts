@@ -597,6 +597,7 @@ export const issueActivity = pgTable(
   },
   (table) => [
     index('issue_activity_issue_idx').on(table.issueId, table.createdAt),
+    index('issue_activity_actor_week_idx').on(table.organizationId, table.actorId, table.createdAt),
     index('issue_activity_cycle_moves_idx')
       .on(table.organizationId, table.createdAt)
       .where(sql`${table.field} = 'cycleId'`),
