@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
-import { NOTIFICATION_CHANNELS, NOTIFICATION_TYPES } from '@orbit/shared/constants';
+import {
+  emailEnabledByDefault,
+  NOTIFICATION_CHANNELS,
+  NOTIFICATION_TYPES,
+} from '@orbit/shared/constants';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
@@ -11,6 +15,10 @@ import {
 import { NOTIFICATION_GROUPS } from '@/features/settings/notification-groups.ts';
 
 let sentBody: Record<string, unknown> | null = null;
+
+const defaultDisabledEmail = NOTIFICATION_TYPES.filter((type) => !emailEnabledByDefault(type))
+  .map((type) => channelTypeKey('email', type))
+  .sort();
 
 const realFetch = globalThis.fetch;
 const VISIBLE_CHANNELS = NOTIFICATION_CHANNELS.filter((channel) => channel !== 'slack');
@@ -71,6 +79,25 @@ function disabledAfterSave(): string[] {
 }
 
 describe('NotificationChannels', () => {
+  it('unsubscribes immediately from email and the weekly report without changing inbox or Slack', async () => {
+    renderChannels();
+    await userEvent
+      .setup()
+      .click(screen.getByRole('button', { name: 'Unsubscribe from notification emails' }));
+    await waitFor(() =>
+      expect(screen.getByLabelText('Weekly email report')).toHaveAttribute(
+        'data-state',
+        'unchecked',
+      ),
+    );
+    expect(screen.getByLabelText('Email notifications')).toHaveAttribute('data-state', 'unchecked');
+    expect(screen.getByLabelText('Inbox notifications')).toHaveAttribute('data-state', 'checked');
+    expect(sentBody).toEqual({
+      digestEnabled: false,
+      preferences: NOTIFICATION_TYPES.map((type) => ({ type, channel: 'email', enabled: false })),
+    });
+  });
+
   it('keeps unimplemented push delivery off and preserves stored preferences', async () => {
     renderChannels([channelTypeKey('push', 'mention')]);
     expect(screen.getByLabelText('Push notifications')).toBeDisabled();
@@ -106,7 +133,7 @@ describe('NotificationChannels', () => {
   it('shows one master switch per channel and no per type control until a channel is opened', () => {
     renderChannels();
 
-    expect(screen.getAllByRole('switch')).toHaveLength(VISIBLE_CHANNELS.length + 2);
+    expect(screen.getAllByRole('switch')).toHaveLength(VISIBLE_CHANNELS.length + 3);
     expect(screen.getByLabelText('Inbox notifications')).toBeVisible();
     expect(screen.getByLabelText('Email notifications')).toBeVisible();
     expect(screen.getByLabelText('Slack DM notifications')).toBeVisible();
@@ -134,7 +161,7 @@ describe('NotificationChannels', () => {
     await user.click(screen.getByLabelText('Customize Email'));
 
     expect(screen.getAllByRole('switch')).toHaveLength(
-      VISIBLE_CHANNELS.length + 2 + NOTIFICATION_TYPES.length,
+      VISIBLE_CHANNELS.length + 3 + NOTIFICATION_TYPES.length,
     );
     expect(screen.getByLabelText('Email for Mention')).toHaveAttribute('data-state', 'checked');
     expect(screen.queryByLabelText('Push for Mention')).toBeNull();
@@ -324,7 +351,7 @@ describe('NotificationChannels', () => {
     expect(disabledAfterSave()).toEqual([channelTypeKey('email', 'reaction')]);
   });
 
-  it('turns on a channel that was loaded with everything off', async () => {
+  it('restores default email types when the saved channel was off', async () => {
     const user = userEvent.setup();
     renderChannels(NOTIFICATION_TYPES.map((type) => channelTypeKey('email', type)));
 
@@ -336,7 +363,7 @@ describe('NotificationChannels', () => {
     await waitFor(() => {
       expect(sentBody).not.toBeNull();
     });
-    expect(disabledAfterSave()).toEqual([]);
+    expect(disabledAfterSave()).toEqual(defaultDisabledEmail);
   });
 
   it('forgets an earlier channel snapshot once it has been restored', async () => {
@@ -359,7 +386,7 @@ describe('NotificationChannels', () => {
     await waitFor(() => {
       expect(sentBody).not.toBeNull();
     });
-    expect(disabledAfterSave()).toEqual([]);
+    expect(disabledAfterSave()).toEqual(defaultDisabledEmail);
   });
 
   it('forgets a channel snapshot once a type or group control has moved on from it', async () => {
@@ -381,7 +408,7 @@ describe('NotificationChannels', () => {
     await waitFor(() => {
       expect(sentBody).not.toBeNull();
     });
-    expect(disabledAfterSave()).toEqual([]);
+    expect(disabledAfterSave()).toEqual(defaultDisabledEmail);
   });
 
   it('restores the earlier picks under a double invoked state updater', async () => {
@@ -498,6 +525,7 @@ describe('NotificationChannels', () => {
     await user.click(screen.getByLabelText('Customize Inbox'));
     await user.click(screen.getByLabelText('Inbox for Mention'));
     await user.click(screen.getByLabelText('Quiet hours'));
+    await user.click(screen.getByLabelText('Weekly email report'));
     await user.click(screen.getByRole('button', { name: 'Save preferences' }));
 
     await waitFor(() => {
@@ -509,6 +537,7 @@ describe('NotificationChannels', () => {
       quietHoursStart: string;
       quietHoursEnd: string;
       urgentBypassEnabled: boolean;
+      digestEnabled: boolean;
     };
 
     expect(body.preferences).toHaveLength(
@@ -516,6 +545,7 @@ describe('NotificationChannels', () => {
     );
     expect(body.preferences.some((entry) => entry.channel === 'slack')).toBe(false);
     expect(disabledAfterSave()).toEqual([channelTypeKey('inbox', 'mention')]);
+    expect(body.digestEnabled).toBe(false);
     expect(body.quietHoursEnabled).toBe(false);
     expect(body.quietHoursStart).toBe('18:00');
     expect(body.quietHoursEnd).toBe('09:00');

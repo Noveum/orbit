@@ -124,6 +124,14 @@ export function docCommentAnchorId(commentId: string): string {
   return `doc-comment-${commentId}`;
 }
 
+export function workspaceEmailUrl(appUrl: string, workspace: string, destination: string): string {
+  const target = new URL(destination, appUrl);
+  if (target.origin !== new URL(appUrl).origin) return target.href;
+  const link = new URL(`/open/${encodeURIComponent(workspace)}`, appUrl);
+  link.searchParams.set('next', target.pathname + target.search + target.hash);
+  return link.href;
+}
+
 export function issueUrl(identifier: string): string {
   return `/issue/${identifier}`;
 }
@@ -267,6 +275,19 @@ export function assertNever(value: never, message = 'Unexpected value'): never {
 
 export function randomUUIDv7(at?: Date): string {
   return at === undefined ? uuidv7() : uuidv7({ msecs: at.getTime() });
+}
+
+export function sprintActualPace(
+  burn: readonly {
+    workingDay: number | null;
+    future: boolean;
+    available: boolean;
+    completed: number;
+  }[],
+): number | null {
+  const current = burn.findLast((day) => !day.future && day.available && day.workingDay !== null);
+  if (current?.workingDay == null) return null;
+  return current.completed / Math.max(1, current.workingDay);
 }
 
 export function sprintLabel(sprint: { readonly name: string; readonly number: number }): string {
