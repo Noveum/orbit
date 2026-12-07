@@ -33,7 +33,15 @@ import { permissionsFor } from '@orbit/shared/policy';
 import type { IssueMoveExpected } from '@orbit/shared/validators';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Button } from '@/components/ui/button.tsx';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog.tsx';
 import { applyDisplayFilters, displayFiltersHideRows } from '@/features/filters/display-filter.ts';
@@ -104,6 +112,7 @@ export interface BoardProps {
   readonly groupBy?: GroupByField;
   readonly filtered?: boolean;
   readonly onVisibilityActivityStart?: () => () => void;
+  readonly scrollLeftMemory?: RefObject<number>;
 }
 
 const EMPTY_QUERY: IssueQuery = { filter: emptyFilterGroup(), orderBy: 'manual' };
@@ -1205,6 +1214,7 @@ export function Board({
   resolveState,
   filtered = false,
   onVisibilityActivityStart,
+  scrollLeftMemory,
 }: BoardProps) {
   const { labelById, memberById, stateById, teams, projects, cycles, openQuickCreate } =
     useWorkspace();
@@ -1280,6 +1290,17 @@ export function Board({
     }));
   }
   const renderedGroups = groups.length > 0 ? groups : groupShells.current;
+
+  useLayoutEffect(() => {
+    const node = boardNode.current;
+    if (node !== null && scrollLeftMemory !== undefined) {
+      node.scrollLeft = scrollLeftMemory.current;
+    }
+  }, [scrollLeftMemory]);
+
+  const rememberScrollLeft = (event: React.UIEvent<HTMLDivElement>) => {
+    if (scrollLeftMemory !== undefined) scrollLeftMemory.current = event.currentTarget.scrollLeft;
+  };
 
   const releasePendingSettlement = useCallback((session: number, cancelFrame: boolean) => {
     const pending = pendingSettlements.current.get(session);
@@ -2109,6 +2130,7 @@ export function Board({
       ref={boardNode}
       className="flex h-full min-h-0 gap-3 overflow-x-auto p-3"
       onKeyDown={handleBoardKeyDown}
+      onScroll={rememberScrollLeft}
     >
       {renderedGroups.map((group) => (
         <BoardColumn

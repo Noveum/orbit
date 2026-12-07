@@ -52,9 +52,12 @@ export function useInsightsQuery(
   query: AnalyticsInsightsQuery,
   options?: { readonly enabled?: boolean },
 ): UseQueryResult<AnalyticsInsightsResponse> {
-  return useQuery<AnalyticsInsightsResponse>({
-    queryKey: analyticsKeys.insights(query),
+  const queryKey = analyticsKeys.insights(query);
+  return useQuery({
+    queryKey,
     queryFn: async ({ signal }) => await fetchInsights(query, signal),
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[2] === queryKey[2] ? previous : undefined,
     ...(options?.enabled === false ? { enabled: false } : {}),
   });
 }
@@ -77,10 +80,15 @@ export function useAnalyticsQuery(
 export function useAnalyticsQuery(
   query: AnalyticsQuery,
 ): UseQueryResult<AnalyticsResponseByLens[keyof AnalyticsResponseByLens]> {
-  return useQuery<AnalyticsResponseByLens[keyof AnalyticsResponseByLens]>({
-    queryKey: analyticsKeys.lens(query.lens, query),
+  const queryKey = analyticsKeys.lens(query.lens, query);
+  return useQuery({
+    queryKey,
     refetchInterval: hasCurrentSprintFilter(query.filter) ? 60_000 : false,
     queryFn: async ({ signal }) => await fetchAnalyticsLens(query, signal),
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[2] === queryKey[2] && previousQuery.queryKey[3] === queryKey[3]
+        ? previous
+        : undefined,
     ...(query.lens === 'insights' ? { enabled: false } : {}),
   });
 }
