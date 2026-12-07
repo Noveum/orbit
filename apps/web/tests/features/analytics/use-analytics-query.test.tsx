@@ -122,6 +122,19 @@ describe('analytics data across filter changes', () => {
     expect(view.result.current.data).toBeUndefined();
   });
 
+  it('does not label the data of one measure with another', async () => {
+    firstResponseThenPending(response);
+    const view = renderHook(({ query }) => useAnalyticsQuery(query), {
+      wrapper: wrapper(createQueryClient()),
+      initialProps: { query: analyticsQuerySchema.parse({}) },
+    });
+    await waitFor(() => expect(view.result.current.isSuccess).toBe(true));
+
+    view.rerender({ query: analyticsQuerySchema.parse({ measure: 'points' }) });
+
+    expect(view.result.current.data).toBeUndefined();
+  });
+
   it('keeps an insight on screen across a filter change but not across a new chart config', async () => {
     firstResponseThenPending({ kind: 'bars', unit: 'issues', buckets: [] });
     const view = renderHook(({ query }) => useInsightsQuery(query), {
