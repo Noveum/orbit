@@ -16,7 +16,7 @@
     "@orbit/db": "workspace:*",
     "@orbit/realtime-server": "workspace:*",
     "@orbit/shared": "workspace:*",
-    "ioredis": "^6.1.0",
+    "ioredis": "^6.1.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
@@ -24,6 +24,6 @@
     "@types/bun": "1.4.5",
     "@types/ws": "^8.18.2",
     "typescript": "7.0.2",
-    "ws": "^8.23.0"
+    "ws": "^8.23.1"
   }
 }

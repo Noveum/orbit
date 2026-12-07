@@ -33,12 +33,12 @@
     "@react-email/render": "2.3.1",
     "drizzle-orm": "0.45.4",
     "fast-png": "^8.0.0",
-    "ioredis": "^6.1.0",
+    "ioredis": "^6.1.1",
     "linkedom": "0.18.15",
     "lowlight": "^3",
-    "marked": "18.2.1",
-    "postgres": "^4.1.1",
-    "resend": "6.39.0",
+    "marked": "18.4.0",
+    "postgres": "^4.2.0",
+    "resend": "6.41.0",
     "zod": "4.6.7"
   },
   "peerDependencies": {
