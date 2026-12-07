@@ -3,7 +3,7 @@
 import type { DisplayProperty, GroupByField, IssueOrdering } from '@orbit/shared/filters';
 import { conditionsOf, dropLastCondition } from '@orbit/shared/filters';
 import { Columns3, List, SearchX } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { type RefObject, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button.tsx';
 import { EmptyState } from '@/components/ui/empty-state.tsx';
 import { FilterBar } from '@/features/filters/filter-bar.tsx';
@@ -67,6 +67,7 @@ export function ProjectIssues({ projectId, projectName }: ProjectIssuesProps) {
     scopeToTeam: false,
     scope,
   });
+  const boardScrollLeft = useRef(0);
   const boardVisibility = useBoardVisibilityHold(
     JSON.stringify([projectId, layout, boardVisibilityConfig(config), workspace.role]),
     model.shownCount === 0,
@@ -143,6 +144,7 @@ export function ProjectIssues({ projectId, projectName }: ProjectIssuesProps) {
         properties={config.display.properties}
         keepBoardMounted={boardVisibility.held}
         onVisibilityActivityStart={boardVisibility.start}
+        boardScrollLeft={boardScrollLeft}
       />
     </section>
   );
@@ -169,6 +171,7 @@ interface BodyProps {
   readonly properties: readonly DisplayProperty[];
   readonly keepBoardMounted: boolean;
   readonly onVisibilityActivityStart: () => () => void;
+  readonly boardScrollLeft: RefObject<number>;
 }
 
 function ProjectIssueBody({
@@ -192,6 +195,7 @@ function ProjectIssueBody({
   properties,
   keepBoardMounted,
   onVisibilityActivityStart,
+  boardScrollLeft,
 }: BodyProps) {
   if (loading) return <ListSkeleton layout={layout} />;
 
@@ -243,6 +247,7 @@ function ProjectIssueBody({
         columnSource={columnSource}
         filtered={model.filtered}
         onVisibilityActivityStart={onVisibilityActivityStart}
+        scrollLeftMemory={boardScrollLeft}
       />
     );
   }
