@@ -8,6 +8,7 @@ import {
   canonicalAnalyticsQuery,
   canonicalDrilldownQuery,
   canonicalInsightsQuery,
+  searchParamsForInsightConfig,
 } from './query-state.ts';
 
 export const ANALYTICS_ROOT = 'analytics';
@@ -19,5 +20,10 @@ export const analyticsKeys = {
   drilldown: (query: AnalyticsDrilldownQuery) =>
     [ANALYTICS_ROOT, 'drilldown', canonicalDrilldownQuery(query)] as const,
   insights: (input: AnalyticsInsightsQuery) =>
-    [ANALYTICS_ROOT, 'insights', canonicalInsightsQuery(input)] as const,
+    [
+      ANALYTICS_ROOT,
+      'insights',
+      searchParamsForInsightConfig(input.insight).toString(),
+      canonicalInsightsQuery(input),
+    ] as const,
 } as const;

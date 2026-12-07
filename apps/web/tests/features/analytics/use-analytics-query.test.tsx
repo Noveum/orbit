@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it, mock } from 'bun:test';
-import { analyticsQuerySchema } from '@orbit/shared/validators';
+import { analyticsInsightsQuerySchema, analyticsQuerySchema } from '@orbit/shared/validators';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { useAnalyticsQuery } from '../../../src/features/analytics/use-analytics-query.ts';
+import {
+  useAnalyticsQuery,
+  useInsightsQuery,
+} from '../../../src/features/analytics/use-analytics-query.ts';
 import { createQueryClient } from '../../../src/lib/query/provider.tsx';
 
 const response = {
@@ -78,6 +81,68 @@ describe('useAnalyticsQuery', () => {
     });
     await waitFor(() => expect(view.result.current.isError).toBe(true), { timeout: 3_000 });
 
+    expect(view.result.current.data).toBeUndefined();
+  });
+});
+
+describe('analytics data across filter changes', () => {
+  function firstResponseThenPending(body: unknown) {
+    let served = false;
+    globalThis.fetch = mock(() => {
+      if (served) return new Promise<Response>(() => undefined);
+      served = true;
+      return Promise.resolve(Response.json(body));
+    }) as unknown as typeof fetch;
+  }
+
+  it('keeps the current lens on screen while a filter change reloads it', async () => {
+    firstResponseThenPending(response);
+    const view = renderHook(({ query }) => useAnalyticsQuery(query), {
+      wrapper: wrapper(createQueryClient()),
+      initialProps: { query: analyticsQuerySchema.parse({}) },
+    });
+    await waitFor(() => expect(view.result.current.isSuccess).toBe(true));
+
+    view.rerender({ query: analyticsQuerySchema.parse({ includeArchived: true }) });
+
+    expect(view.result.current.isPlaceholderData).toBe(true);
+    expect(view.result.current.data?.lens).toBe('overview');
+  });
+
+  it('does not show one lens with the data of another', async () => {
+    firstResponseThenPending(response);
+    const view = renderHook(({ query }) => useAnalyticsQuery(query), {
+      wrapper: wrapper(createQueryClient()),
+      initialProps: { query: analyticsQuerySchema.parse({}) },
+    });
+    await waitFor(() => expect(view.result.current.isSuccess).toBe(true));
+
+    view.rerender({ query: analyticsQuerySchema.parse({ lens: 'people' }) });
+
+    expect(view.result.current.data).toBeUndefined();
+  });
+
+  it('keeps an insight on screen across a filter change but not across a new chart config', async () => {
+    firstResponseThenPending({ kind: 'bars', unit: 'issues', buckets: [] });
+    const view = renderHook(({ query }) => useInsightsQuery(query), {
+      wrapper: wrapper(createQueryClient()),
+      initialProps: { query: analyticsInsightsQuerySchema.parse({ lens: 'insights' }) },
+    });
+    await waitFor(() => expect(view.result.current.isSuccess).toBe(true));
+
+    view.rerender({
+      query: analyticsInsightsQuerySchema.parse({ lens: 'insights', includeArchived: true }),
+    });
+    expect(view.result.current.isPlaceholderData).toBe(true);
+    expect(view.result.current.data?.kind).toBe('bars');
+
+    view.rerender({
+      query: analyticsInsightsQuerySchema.parse({
+        lens: 'insights',
+        includeArchived: true,
+        insight: { measure: 'cycle_time' },
+      }),
+    });
     expect(view.result.current.data).toBeUndefined();
   });
 });
