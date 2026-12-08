@@ -92,7 +92,8 @@ else has going. Without `ORBIT_TEST_LANE` it refuses instead of guessing. Pass
 bun run lint            # Biome lint and format check
 bun run format          # apply Biome formatting
 bun run typecheck       # tsc across scripts and every workspace
-bun run test            # every test suite, needs db:test-setup first
+bun run db:test-setup   # once, creates the test databases the suites need
+bun run test            # every test suite
 bun run verify          # lint, policy checks, typecheck and tests, as CI runs them
 ```
 
