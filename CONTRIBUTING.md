@@ -91,12 +91,12 @@ else has going. Without `ORBIT_TEST_LANE` it refuses instead of guessing. Pass
 ```bash
 bun run lint            # Biome lint and format check
 bun run format          # apply Biome formatting
+bun run check-comments  # comment policy check on its own
 bun run typecheck       # tsc across scripts and every workspace
 bun run db:test-setup   # once, creates the test databases the suites need
 bun run test            # every test suite
 bun run verify          # lint, policy checks, typecheck and tests, as CI runs them
 ```
-
 `bun install` runs the `prepare` script, which calls `lefthook install`. On
 pre-commit lefthook runs Biome with `--write` and the comment check on staged
 files. On pre-push it runs `bun run typecheck` and `bun run lint`.
