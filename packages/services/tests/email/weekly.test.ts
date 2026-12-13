@@ -97,6 +97,8 @@ it('keeps a full report readable with and without the chart attachment', async (
   });
   expect(Buffer.byteLength(content.html)).toBeLessThan(100 * 1024);
   const text = content.text.replace(/\s+/g, ' ');
+  expect(text).toContain('Orbit by Noveum');
+  expect(text).toContain('Sent by Orbit by Noveum, the task manager your workspace uses.');
   expect(text).toContain('Completed points 14 Previous week 9 Week over week Up 5 points');
   expect(text).toContain('2 points per calendar day');
   expect(text).toContain('1 completed issue had no estimate.');
