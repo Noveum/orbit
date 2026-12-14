@@ -85,7 +85,7 @@
     "@biomejs/biome": "2.6.10",
     "@orbit/shared": "workspace:*",
     "@types/bun": "1.4.5",
-    "lefthook": "2.2.4",
+    "lefthook": "2.3.2",
     "oxc-parser": "0.159.0",
     "typescript": "7.0.2",
     "vitepress": "1.6.4"
