@@ -82,6 +82,7 @@ export function MyIssuesView({ banner = null }: { readonly banner?: ReactNode } 
     scope,
   });
   const groups = model.groups;
+  const boardScrollLeft = useRef(0);
   const boardVisibility = useBoardVisibilityHold(
     JSON.stringify([layout, boardVisibilityConfig(config), workspace.userId, workspace.role]),
     model.shownCount === 0,
@@ -143,6 +144,7 @@ export function MyIssuesView({ banner = null }: { readonly banner?: ReactNode } 
         sentinel={sentinel}
         keepBoardMounted={boardVisibility.held}
         onVisibilityActivityStart={boardVisibility.start}
+        boardScrollLeft={boardScrollLeft}
       />
 
       <HiddenFooter
@@ -187,6 +189,7 @@ interface BodyProps {
   readonly sentinel: RefObject<HTMLDivElement | null>;
   readonly keepBoardMounted: boolean;
   readonly onVisibilityActivityStart: () => () => void;
+  readonly boardScrollLeft: RefObject<number>;
 }
 
 function MyIssuesBody({
@@ -210,6 +213,7 @@ function MyIssuesBody({
   sentinel,
   keepBoardMounted,
   onVisibilityActivityStart,
+  boardScrollLeft,
 }: BodyProps) {
   if (failed) {
     return <LoadFailed subject="your issues" onRetry={onRetry} testId="retry-my-issues" />;
@@ -246,6 +250,7 @@ function MyIssuesBody({
           onLoadMore={onLoadMore}
           filtered={model.filtered}
           onVisibilityActivityStart={onVisibilityActivityStart}
+          scrollLeftMemory={boardScrollLeft}
         />
       </div>
     );

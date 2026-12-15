@@ -29,7 +29,7 @@ import {
   unique,
 } from '@orbit/shared';
 import { isInOrganization, isInTeam, type Principal, policyRole } from '@orbit/shared/policy';
-import { declaredIssueIdentifiers, randomUUIDv7 } from '@orbit/shared/utils';
+import { declaredIssueIdentifiers, randomUUIDv7, truncate } from '@orbit/shared/utils';
 import { and, asc, eq, getTableColumns, inArray, lte, or, sql } from 'drizzle-orm';
 import type { NotificationEvent } from '../notifications/index.ts';
 import type { GithubPullRequestHistoryEntry } from './app.ts';
@@ -624,8 +624,19 @@ function canonicalGithubNotification(
   },
 ): NotificationEvent {
   const { repo, event, pull, now } = context;
+  const reviewed = event.activity.type === 'review' && event.review !== null;
   return {
     ...notification,
+    ...(reviewed && {
+      title:
+        event.review.decision === 'changes_requested'
+          ? `Changes requested on ${pull.title}`
+          : notification.title,
+      body: truncate(
+        [`${repo.repositoryName}#${pull.number}`, event.activity.body].filter(Boolean).join('\n'),
+        4000,
+      ),
+    }),
     entityType: 'github_pull_request',
     entityId: pull.id,
     userIds: unique(audienceEvents.flatMap((candidate) => candidate.userIds)),

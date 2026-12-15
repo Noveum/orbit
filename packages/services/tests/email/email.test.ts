@@ -14,6 +14,7 @@ import {
   inviteEmail,
   issueAssignedEmail,
   mentionEmail,
+  notificationEmail,
   ResendTransport,
   resetPasswordEmail,
   sendEmail,
@@ -39,7 +40,7 @@ describe('templates', () => {
     });
     expect(content.subject).toBe('Your Orbit sign in code');
     expect(content.html).toContain('123456');
-    expect(content.html).toContain('#5A63C8');
+    expect(content.html).toContain('prefers-color-scheme: dark');
     expect(content.html).toContain('expires in five minutes');
     expect(content.html).toContain('can be used once');
     expect(content.text).toContain('123456');
@@ -67,10 +68,15 @@ describe('templates', () => {
       inviterName: 'Ada',
       role: 'admin',
       acceptUrl: 'https://orbit.local/invite/xyz',
+      expiresAt: new Date('2026-12-14T18:30:00Z'),
     });
     expect(content.subject).toBe('Ada invited you to Acme on Orbit');
     expect(content.html).toContain('https://orbit.local/invite/xyz');
     expect(content.text).toContain('admin');
+    for (const part of [content.html, content.text]) {
+      expect(part).toContain('Dec 14, 2026');
+      expect(part).toContain('6:30 PM UTC');
+    }
   });
 
   it('renders the invite accepted email', async () => {
@@ -104,6 +110,44 @@ describe('templates', () => {
     expect(content.html).toContain('https://orbit.local/issue/ORB-42#c1');
   });
 
+  it('quotes a bounded conversation excerpt and opens the specific reply', async () => {
+    const replyUrl = 'https://orbit.local/issue/ORB-7#comment-closeout';
+    const message = await notificationEmail({
+      type: 'comment_replied',
+      actorName: 'Grace',
+      title: 'Reply on ORB-7',
+      body: `**Ready for review** ${'detail '.repeat(120)}hidden tail`,
+      url: replyUrl,
+      settingsUrl: 'https://orbit.local/settings/notifications',
+    });
+    for (const part of [message.html, message.text]) {
+      expect(part).toContain('Grace');
+      expect(part).toContain('Ready for review');
+      expect(part).toContain(replyUrl);
+      expect(part).not.toContain('**');
+      expect(part).not.toContain('hidden tail');
+    }
+    expect(message.html).toContain('View reply');
+  });
+
+  it('opens the exact pull request comment and keeps the linked Orbit issue', async () => {
+    const orbitUrl = 'https://orbit.local/open/example?next=%2Fissue%2FENG-42';
+    const commentUrl = 'https://github.com/example/repo/pull/7#discussion_r123';
+    const message = await notificationEmail({
+      type: 'pr_comment',
+      title: 'New inline comment on Fix navigation',
+      actorName: 'Grace',
+      body: 'Can we cover keyboard navigation?',
+      url: orbitUrl,
+      externalUrl: commentUrl,
+      settingsUrl: 'https://orbit.local/settings/notifications',
+    });
+    expect(message.html).toContain(`href="${commentUrl}"`);
+    expect(message.html).toContain(`href="${orbitUrl}"`);
+    expect(message.text).toContain(`Open pull request discussion: ${commentUrl}`);
+    expect(message.text).toContain(`Open in Orbit: ${orbitUrl}`);
+  });
+
   it('renders the comment email', async () => {
     const content = await commentEmail({
       actorName: 'Grace',
@@ -121,6 +165,7 @@ describe('templates', () => {
     const content = await digestEmail({
       organizationName: 'Acme',
       period: 'Week of 20 July',
+      settingsUrl: 'https://orbit.local/settings/notifications#email-subscriptions',
       sections: [
         {
           title: 'Completed',
@@ -137,6 +182,10 @@ describe('templates', () => {
     expect(content.subject).toBe('Acme digest: Week of 20 July');
     expect(content.html).toContain('https://orbit.local/issue/ORB-1');
     expect(content.html).toContain('https://orbit.local/issue/ORB-2');
+    for (const part of [content.html, content.text]) {
+      expect(part).toContain('https://orbit.local/settings/notifications#email-subscriptions');
+      expect(part).toContain('Manage or unsubscribe');
+    }
     expect(content.text).toContain('COMPLETED');
     expect(content.text).toContain('IN PROGRESS');
   });

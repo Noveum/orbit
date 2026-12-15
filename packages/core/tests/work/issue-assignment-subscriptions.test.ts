@@ -262,6 +262,7 @@ describe('canonical Assignee notification subscriptions', () => {
     expect((await ownerNotifications(issue.id)).map((row) => row.type).sort()).toEqual([
       'issue_assigned',
       'issue_status_changed',
+      'issue_unassigned',
     ]);
   });
 

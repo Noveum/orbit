@@ -41,7 +41,7 @@ spec:
     template: PREBUILT
     spec:
       source:
-        image: postgres:18-alpine@sha256:9a8afca54e7861fd90fab5fdf4c42477a6b1cb7d293595148e674e0a3181de15
+        image: postgres:19-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
       portForwarding:
         enabled: false
       env:
@@ -65,7 +65,7 @@ spec:
     template: PREBUILT
     spec:
       source:
-        image: redis:8-alpine@sha256:978f0e01593e65eed801f2402944efcd936d43b5027e4908a7897baf88ed6241
+        image: redis:8-alpine@sha256:7958cfbb9d152f87dadfbc89f1b0b15938f0b81ff8982feb327476f4911935c3
         command:
         - redis-server
         - --appendonly

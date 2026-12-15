@@ -5,6 +5,8 @@ import {
   DUPLICATE_SIMILARITY_THRESHOLD,
   ISSUE_RELATION_TYPES,
   type IssueRelationType,
+  PRIORITY_LABELS,
+  type Priority,
   REBALANCE_THRESHOLD,
   SORT_ORDER_STEP,
 } from '@orbit/shared/constants';
@@ -22,6 +24,7 @@ import {
   truncate,
 } from '@orbit/shared/utils';
 import {
+  booleanFlag,
   createSubIssuesSchema,
   duplicateIssueQuerySchema,
   type IssueExpectedProperties,
@@ -53,6 +56,7 @@ import { dedupeAudience, restrictAudience, teamReaderIds } from '../notification
 import { newMentions, resolveHandles } from '../notifications/mentions.ts';
 import {
   issueSubscribersByIssue,
+  mentionPassage,
   NOTIFICATION_BODY_LIMIT,
   notifyRecipients,
 } from '../notifications/notify.ts';
@@ -545,6 +549,22 @@ interface IssueNotificationInput {
   readonly mentionHandles: readonly string[];
   readonly assigneeId: string | null;
   readonly statusName: string | null;
+  readonly unassignedUserId?: string | null;
+  readonly priorityChange?: { readonly userId: string; readonly previous: number } | null;
+}
+
+async function issueResponsibilityChanges(tx: Executor, previous: IssueRow, issue: IssueRow) {
+  const reassigned =
+    previous.assigneeId !== issue.assigneeId || previous.assigneeAgentId !== issue.assigneeAgentId;
+  const reprioritized = previous.priority !== issue.priority;
+  const recipient = reassigned || reprioritized ? await assignmentRecipient(tx, issue) : null;
+  const former = reassigned ? await assignmentRecipient(tx, previous) : null;
+  return {
+    assigneeId: reassigned ? recipient : null,
+    unassignedUserId: former === recipient ? null : former,
+    priorityChange:
+      reprioritized && recipient ? { userId: recipient, previous: previous.priority } : null,
+  };
 }
 
 function statusChangeGroups(entry: IssueNotificationInput, subscriberIds: readonly string[]) {
@@ -567,7 +587,11 @@ async function issueNotifications(
 ): Promise<SyncAction[]> {
   const relevant = entries.filter(
     (entry) =>
-      entry.mentionHandles.length > 0 || entry.assigneeId !== null || entry.statusName !== null,
+      entry.mentionHandles.length > 0 ||
+      entry.assigneeId !== null ||
+      entry.statusName !== null ||
+      entry.unassignedUserId != null ||
+      entry.priorityChange != null,
   );
   if (relevant.length === 0) return [];
 
@@ -593,6 +617,22 @@ async function issueNotifications(
           title: `Mentioned you in ${entry.issue.identifier}`,
           userIds: mentionsByEntry.get(entry.issue.id) ?? [],
         },
+        {
+          type: 'issue_unassigned' as const,
+          reason: 'assigned' as const,
+          title: `You are no longer assigned to ${entry.issue.identifier}`,
+          userIds: entry.unassignedUserId ? [entry.unassignedUserId] : [],
+        },
+        ...(entry.priorityChange
+          ? [
+              {
+                type: 'issue_priority_changed' as const,
+                reason: 'assigned' as const,
+                title: `${entry.issue.identifier} priority changed from ${PRIORITY_LABELS[entry.priorityChange.previous as Priority]} to ${PRIORITY_LABELS[entry.issue.priority as Priority]}`,
+                userIds: [entry.priorityChange.userId],
+              },
+            ]
+          : []),
         ...statusChangeGroups(entry, subscribers.get(entry.issue.id) ?? []),
       ],
       actor.type === 'user' ? [principal.userId] : [],
@@ -614,7 +654,10 @@ async function issueNotifications(
         entityId: entry.issue.id,
         userIds: [...group.userIds],
         title: group.title,
-        body: truncate(entry.issue.title, NOTIFICATION_BODY_LIMIT),
+        body:
+          group.type === 'mention'
+            ? mentionPassage(entry.issue.description, entry.mentionHandles)
+            : truncate(entry.issue.title, NOTIFICATION_BODY_LIMIT),
         url: issueUrl(entry.issue.identifier),
         priority: entry.issue.priority,
       });
@@ -704,7 +747,7 @@ async function updateNotificationInputs(
       mentionHandles: changed.has('description')
         ? newMentions(entry.current.description, issue.description)
         : [],
-      assigneeId: changed.has('assigneeId') ? await assignmentRecipient(tx, issue) : null,
+      ...(await issueResponsibilityChanges(tx, entry.current, issue)),
       statusName: changed.has('stateId') ? statusName : null,
     });
   }
@@ -2172,19 +2215,15 @@ async function moveNotifications(
     readonly state: { readonly id: string; readonly name: string };
   },
 ): Promise<SyncAction[]> {
-  const assigned =
-    move.issue.assigneeId !== move.current.assigneeId ||
-    move.issue.assigneeAgentId !== move.current.assigneeAgentId;
-  const changedState = move.state.id !== move.current.stateId;
-  if (!(assigned || changedState)) return [];
-  const assigneeId = assigned ? await assignmentRecipient(tx, move.issue) : null;
-  if (assigned) await subscribeToIssues(tx, [{ issueId: move.issue.id, userId: assigneeId }]);
+  const responsibility = await issueResponsibilityChanges(tx, move.current, move.issue);
+  if (responsibility.assigneeId !== null)
+    await subscribeToIssues(tx, [{ issueId: move.issue.id, userId: responsibility.assigneeId }]);
   return await issueNotifications(tx, principal, actor, [
     {
       issue: move.issue,
       mentionHandles: [],
-      assigneeId,
-      statusName: changedState ? move.state.name : null,
+      ...responsibility,
+      statusName: move.state.id === move.current.stateId ? null : move.state.name,
     },
   ]);
 }
@@ -2393,15 +2432,14 @@ export const ISSUE_LIST_COLUMNS = listColumns;
 
 type OrderKey = ReturnType<typeof issueListSchema.parse>['orderBy'];
 
-const ORDERINGS: Record<
-  OrderKey,
-  {
-    expression: SQL;
-    descending: boolean;
-    cast: string;
-    read: (row: IssueListRow) => string | number;
-  }
-> = {
+interface IssueListOrdering {
+  readonly expression: SQL;
+  readonly descending: boolean;
+  readonly cast: string;
+  readonly read: (row: IssueListRow) => string | number;
+}
+
+const ORDERINGS: Record<OrderKey, IssueListOrdering> = {
   manual: {
     expression: sql`${schema.issue.sortOrder}`,
     descending: false,
@@ -2425,6 +2463,12 @@ const ORDERINGS: Record<
     descending: true,
     cast: 'timestamptz',
     read: (row) => row.updatedAt.toISOString(),
+  },
+  completed: {
+    expression: sql`coalesce(${schema.issue.completedAt}, ${schema.issue.updatedAt})`,
+    descending: true,
+    cast: 'timestamptz',
+    read: (row) => (row.completedAt ?? row.updatedAt).toISOString(),
   },
   due: {
     expression: sql`coalesce(${schema.issue.dueDate}, '9999-12-31')`,
@@ -2761,11 +2805,13 @@ export const BOARD_GROUP_LIMIT = 60;
 const boardSchema = issueListSchema.extend({
   groupBy: z.enum(BOARD_GROUP_PROPERTIES).default('state'),
   perGroup: z.coerce.number().int().min(1).max(100).default(BOARD_COLUMN_LIMIT),
+  sortDoneByCompleted: booleanFlag(false),
 });
 
 export interface BoardGroup {
   readonly id: string;
   readonly total: number;
+  readonly orderBy: OrderKey;
   readonly issues: IssueActorRead<IssueListRow>[];
   readonly nextCursor: string | null;
 }
@@ -2786,33 +2832,55 @@ function shownGroups(column: SQL.Aliased<string | null>, keys: readonly (string 
   return or(inNamed, isNull(column)) ?? inNamed;
 }
 
+function seatOrder(ordering: IssueListOrdering): SQL {
+  const direction = sql.raw(ordering.descending ? 'desc' : 'asc');
+  return sql`${ordering.expression} ${direction}, ${schema.issue.id} ${direction}`;
+}
+
+function seatOrderWithOverride(
+  ordering: IssueListOrdering,
+  override: IssueListOrdering,
+  stateIds: readonly string[],
+): SQL {
+  if (stateIds.length === 0) return seatOrder(ordering);
+  const overridden = inArray(schema.issue.stateId, [...stateIds]);
+  const direction = sql.raw(override.descending ? 'desc' : 'asc');
+  return sql`case when ${overridden} then ${override.expression} end ${direction},
+             case when ${overridden} then ${schema.issue.id} end ${direction},
+             ${seatOrder(ordering)}`;
+}
+
+async function completedStateIds(
+  organizationId: string,
+  keys: readonly (string | null)[],
+): Promise<string[]> {
+  const ids = keys.filter((key): key is string => key !== null);
+  if (ids.length === 0) return [];
+  const rows = await db
+    .select({ id: schema.workflowState.id })
+    .from(schema.workflowState)
+    .where(
+      and(
+        eq(schema.workflowState.organizationId, organizationId),
+        eq(schema.workflowState.category, 'completed'),
+        inArray(schema.workflowState.id, ids),
+      ),
+    );
+  return rows.map((row) => row.id);
+}
+
 export async function listBoardGroups(
   principal: Principal,
   input: unknown = {},
 ): Promise<BoardPage> {
   assertCan(principal, 'issue:read');
   const filter = boardSchema.parse(input);
-  const ordering = ORDERINGS[filter.orderBy];
   const column = FACET_COLUMNS[filter.groupBy]();
   const matching = buildIssueWhere(principal, {
     visibility: 'team',
     filter,
     now: new Date(),
   });
-
-  const ranked = db
-    .select({
-      ...ISSUE_LIST_COLUMNS,
-      groupKey: sql<string | null>`${column}::text`.as('group_key'),
-      seat: sql<number>`row_number() over (
-        partition by ${column}
-        order by ${ordering.expression} ${sql.raw(ordering.descending ? 'desc' : 'asc')},
-                 ${schema.issue.id} ${sql.raw(ordering.descending ? 'desc' : 'asc')}
-      )`.as('seat'),
-    })
-    .from(schema.issue)
-    .where(matching)
-    .as('ranked');
 
   const counted = await db
     .select({ groupKey: sql<string | null>`${column}::text`, total: count() })
@@ -2823,6 +2891,31 @@ export async function listBoardGroups(
     .limit(BOARD_GROUP_LIMIT + 1);
 
   const totals = counted.slice(0, BOARD_GROUP_LIMIT);
+  const doneByCompleted =
+    filter.sortDoneByCompleted && filter.groupBy === 'state' && filter.orderBy === 'manual'
+      ? new Set(
+          await completedStateIds(
+            principal.organizationId,
+            totals.map((row) => row.groupKey),
+          ),
+        )
+      : new Set<string>();
+  const orderOf = (key: string): OrderKey =>
+    doneByCompleted.has(key) ? 'completed' : filter.orderBy;
+
+  const ranked = db
+    .select({
+      ...ISSUE_LIST_COLUMNS,
+      groupKey: sql<string | null>`${column}::text`.as('group_key'),
+      seat: sql<number>`row_number() over (
+        partition by ${column}
+        order by ${seatOrderWithOverride(ORDERINGS[filter.orderBy], ORDERINGS.completed, [...doneByCompleted])}
+      )`.as('seat'),
+    })
+    .from(schema.issue)
+    .where(matching)
+    .as('ranked');
+
   const rows =
     totals.length === 0
       ? []
@@ -2853,13 +2946,15 @@ export async function listBoardGroups(
     const key = row.groupKey ?? UNGROUPED_KEY;
     const issues = byGroup.get(key) ?? [];
     const last = issues.at(-1);
+    const orderBy = orderOf(key);
     groups.push({
       id: key,
       total: Number(row.total),
+      orderBy,
       issues,
       nextCursor:
         Number(row.total) > issues.length && last !== undefined
-          ? encodeCursor(ordering.read(last), last.id)
+          ? encodeCursor(ORDERINGS[orderBy].read(last), last.id)
           : null,
     });
   }

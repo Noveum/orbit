@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { forwardRequest } from '../../../src/lib/auth/forward-request.ts';
+import { forwardRequest } from '../../../src/lib/auth/request-forwarding.ts';
 import { readCfLikeWorkerd, requestWithoutCf } from './workerd-request.fixture.ts';
 
 let restore: () => void = () => undefined;

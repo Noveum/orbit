@@ -9,7 +9,7 @@ and a maintenance scheduler calls the application's authenticated cron routes.
 
 | Capability | Dependency | Template behavior |
 | --- | --- | --- |
-| Tasks, workspaces, document content, document history, attachment metadata | Postgres 18 | Persistent named volume, health check, manually applied migrations |
+| Tasks, workspaces, document content, document history, attachment metadata | Postgres 19 | Persistent named volume, health check, manually applied migrations |
 | Cache, rate limits, event publication | Redis 8 | Private Compose network, persistent append-only volume |
 | Uploaded files, images and attachments | S3-compatible object storage | MinIO with a persistent volume and private `orbit-uploads` bucket |
 | Browser uploads and previews | Browser-reachable S3 endpoint and CORS | `http://orbit-storage.localhost:9000`, CORS scoped to `http://127.0.0.1:33170` |
@@ -28,8 +28,8 @@ MinIO. Back up both together. A database-only backup does not preserve file byte
 
 ## Start a fresh evaluation
 
-Install Bun 1.3.14 or newer and Docker with Compose v2. Run from the repository root.
-Running repository tests or `bun run verify` on the host also requires Node.js 24.x
+Install Bun 1.4.5 or newer and Docker with Compose v2. Run from the repository root.
+Running repository tests or `bun run verify` on the host also requires Node.js 26.x
 on PATH for fresh server-runtime import checks.
 Docker needs enough free memory for a full Next.js build in addition to the
 database and storage services. Concurrent builds can exhaust Docker Desktop's
@@ -71,7 +71,7 @@ rotating their existing credentials.
 
 The tooling image installs with Bun and builds Linux-native dependencies. The
 operator runs migrations explicitly before building. The runtime image contains
-the standalone output and runs on Node 22 as a non-root user. It does not install
+the standalone output and runs on Node 26 as a non-root user. It does not install
 dependencies, migrate the database, or start a development server on boot.
 
 Both web and storage bind to loopback. Postgres and Redis expose no host ports.
@@ -110,6 +110,13 @@ bucket, update the checkout, then repeat `preview:tools`, `preview:migrate`,
 `preview:build` and `preview:up`. Run one build at a time. A failed build does not
 replace the currently running image.
 
+An installation created before the move to PostgreSQL 19 keeps its data in a
+PostgreSQL 18 directory, and the new image refuses to start on it. Upgrade the
+`postgres` volume in place with the
+[PostgreSQL 18 to 19 upgrade](runbooks/postgres-major-upgrade.md) runbook right
+after updating the checkout, before `preview:migrate` or any other step that
+starts PostgreSQL.
+
 When upgrading an installation that predates the scheduler, run `preview:start`
 instead of those individual steps. It adds the required scheduler secret before
 Compose loads the configuration, while preserving existing credentials.
@@ -127,10 +134,11 @@ loopback origins with HTTPS URLs, route object storage to a browser-reachable
 hostname, configure scoped CORS, use appropriately restricted storage credentials,
 complete real authentication, and provide backups and an upgrade procedure.
 
-Scheduled jobs are declared in `apps/web/vercel.json`: notifications and sprint
-rollover every minute, analytics snapshots every six hours, and pruning hourly.
-The Docker scheduler uses the same UTC schedule and a fresh `CRON_SECRET`
-shared with the web service. Each job makes a GET request with
+The Docker scheduler runs notifications and sprint rollover every minute,
+analytics snapshots every six hours, and pruning hourly, on UTC boundaries,
+with a fresh `CRON_SECRET` shared with the web service. These match the Cron
+Triggers in `apps/web/wrangler.jsonc`, which also run the daily project
+staleness job that the Docker scheduler does not. Each job makes a GET request with
 `Authorization: Bearer <CRON_SECRET>`. Never expose that secret in a public template.
 
 Optional credentials must be supplied to both tooling and web through the shared

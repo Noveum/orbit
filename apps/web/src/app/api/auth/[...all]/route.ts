@@ -26,10 +26,10 @@ import {
 } from '@orbit/shared/validators';
 import { toNextJsHandler } from 'better-auth/next-js';
 import { decodeJwt } from 'jose';
-import { forwardRequest } from '@/lib/auth/forward-request.ts';
 import { providerClientRequest } from '@/lib/auth/mcp-client-auth.ts';
 import { providerTokenHash } from '@/lib/auth/mcp-provider.ts';
 import { isSafeMcpRedirectUri } from '@/lib/auth/mcp-redirect-uri.ts';
+import { forwardRequest } from '@/lib/auth/request-forwarding.ts';
 import { auth, MCP_TOKEN_RATE_LIMIT_PROBE_HEADER } from '@/lib/auth/server.ts';
 import { withSocketRevocation } from '@/lib/auth/sign-out.ts';
 import { mcpServerUrl, serverEnv } from '@/lib/env.ts';

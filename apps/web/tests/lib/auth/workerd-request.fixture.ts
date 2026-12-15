@@ -13,11 +13,14 @@ class RequestReadingCf extends NativeRequest {
 
 export function readCfLikeWorkerd(): () => void {
   const previousRequest = globalThis.Request;
+  const previousResponse = globalThis.Response;
   const previousHeaders = globalThis.Headers;
   globalThis.Request = RequestReadingCf;
+  globalThis.Response = nativeFetchGlobals.Response;
   globalThis.Headers = nativeFetchGlobals.Headers;
   return () => {
     globalThis.Request = previousRequest;
+    globalThis.Response = previousResponse;
     globalThis.Headers = previousHeaders;
   };
 }

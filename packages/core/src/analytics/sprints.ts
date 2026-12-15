@@ -1,8 +1,9 @@
-import { and, asc, db, desc, eq, inArray, schema } from '@orbit/db';
+import { and, asc, db, desc, eq, gt, inArray, isNull, lte, or, type SQL, schema } from '@orbit/db';
 import type { AnalyticsQuery, FilterGroup, FilterNode } from '@orbit/shared';
 import type { Principal } from '@orbit/shared/policy';
-import { assertCan } from '@orbit/shared/policy';
-import { sprintLabel } from '@orbit/shared/utils';
+import { assertCan, can } from '@orbit/shared/policy';
+import { sprintActualPace, sprintLabel } from '@orbit/shared/utils';
+import type { Executor } from '../internal.ts';
 import {
   type AnalyticsServiceContext,
   baseAnalyticsPredicate,
@@ -851,6 +852,7 @@ function detailFor(
 async function loadFacts(
   cycles: readonly CycleRow[],
   allowedIssueIds: ReadonlySet<string> | null,
+  database: Executor = db,
 ): Promise<{
   readonly facts: ReadonlyMap<string, SprintFacts>;
   readonly names: ReadonlyMap<string, string>;
@@ -859,7 +861,7 @@ async function loadFacts(
   const allMemberships =
     cycleIds.length === 0
       ? []
-      : await db
+      : await database
           .select()
           .from(schema.cycleIssueMembership)
           .where(inArray(schema.cycleIssueMembership.cycleId, cycleIds))
@@ -867,7 +869,7 @@ async function loadFacts(
   const allOutcomes =
     cycleIds.length === 0
       ? []
-      : await db
+      : await database
           .select()
           .from(schema.cycleIssueOutcome)
           .where(inArray(schema.cycleIssueOutcome.cycleId, cycleIds));
@@ -882,7 +884,7 @@ async function loadFacts(
   const snapshots =
     cycleIds.length === 0
       ? []
-      : await db
+      : await database
           .select()
           .from(schema.cycleProgressSnapshot)
           .where(inArray(schema.cycleProgressSnapshot.cycleId, cycleIds))
@@ -894,7 +896,7 @@ async function loadFacts(
   const current =
     issueIds.length === 0
       ? []
-      : await db
+      : await database
           .select({ issue: schema.issue, category: schema.workflowState.category })
           .from(schema.issue)
           .innerJoin(
@@ -909,7 +911,7 @@ async function loadFacts(
   const assigned =
     cycleIds.length === 0
       ? []
-      : await db
+      : await database
           .select({ issue: schema.issue, category: schema.workflowState.category })
           .from(schema.issue)
           .innerJoin(
@@ -928,7 +930,7 @@ async function loadFacts(
   const activities =
     allIssueIds.length === 0
       ? []
-      : await db
+      : await database
           .select()
           .from(schema.issueActivity)
           .where(inArray(schema.issueActivity.issueId, allIssueIds))
@@ -937,7 +939,7 @@ async function loadFacts(
   const states =
     organizationIds.length === 0
       ? []
-      : await db
+      : await database
           .select({
             id: schema.workflowState.id,
             name: schema.workflowState.name,
@@ -1013,11 +1015,74 @@ async function loadFacts(
   const people =
     personIds.length === 0
       ? []
-      : await db
+      : await database
           .select({ id: schema.user.id, name: schema.user.name })
           .from(schema.user)
           .where(inArray(schema.user.id, personIds));
   return { facts, names: new Map(people.map((person) => [person.id, person.name])) };
+}
+
+export async function activeSprintBurn(
+  database: Executor,
+  principal: Principal,
+  visibleIssues: SQL,
+  now: Date,
+) {
+  if (!can(principal, 'analytics:read')) return [];
+  const { cycle, issue, workflowState, cycleIssueMembership } = schema;
+  const cycles = await database
+    .select()
+    .from(cycle)
+    .where(
+      and(
+        eq(cycle.organizationId, principal.organizationId),
+        isNull(cycle.archivedAt),
+        isNull(cycle.completedAt),
+        lte(cycle.startsAt, now),
+        gt(cycle.endsAt, now),
+        principal.role === 'admin'
+          ? undefined
+          : or(isNull(cycle.teamId), inArray(cycle.teamId, [...principal.teamIds])),
+      ),
+    )
+    .orderBy(asc(cycle.endsAt), asc(cycle.number))
+    .limit(2);
+  if (!cycles.length) return [];
+  const ids = cycles.map((row) => row.id);
+  const history = database
+    .select({ id: cycleIssueMembership.issueId })
+    .from(cycleIssueMembership)
+    .where(inArray(cycleIssueMembership.cycleId, ids));
+  const visible = await database
+    .select({ id: issue.id })
+    .from(issue)
+    .innerJoin(workflowState, eq(issue.stateId, workflowState.id))
+    .where(and(visibleIssues, or(inArray(issue.cycleId, ids), inArray(issue.id, history))));
+  const loaded = await loadFacts(cycles, new Set(visible.map((row) => row.id)), database);
+  return cycles.flatMap((cycle) => {
+    const facts = loaded.facts.get(cycle.id);
+    if (!facts) return [];
+    const burn = burnFor(facts, 'points', now, null);
+    const unestimated = facts.issues.filter(
+      (fact) =>
+        committedAt(fact, facts, now, now) && insideAt(fact, now) && estimateAt(fact, now) === null,
+    ).length;
+    return [
+      {
+        name: sprintLabel(cycle),
+        number: cycle.number,
+        actualPace: sprintActualPace(burn),
+        unestimated,
+        days: burn.map((day) => ({
+          date: day.date,
+          remaining: day.available && !day.future ? day.remaining : null,
+          ideal: day.ideal,
+          scope: day.available && !day.future ? day.scope : null,
+          calendarDay: day.calendarDay,
+        })),
+      },
+    ];
+  });
 }
 
 function formulas(): SprintFormulaMetadata {

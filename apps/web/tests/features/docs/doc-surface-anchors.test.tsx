@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
+import type { DocKind } from '@orbit/shared/constants';
 import { buildDocAnchor } from '@orbit/shared/utils';
 import type { DocCommentAnchor } from '@orbit/shared/validators';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -19,7 +20,9 @@ mock.module('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(''),
 }));
 
+const realtime = { ...(await import('@orbit/realtime-client/react')) };
 mock.module('@orbit/realtime-client/react', () => ({
+  ...realtime,
   useScopeSubscription: () => undefined,
 }));
 
@@ -90,14 +93,14 @@ function commentPayload(anchor: DocCommentAnchor | null) {
   };
 }
 
-function stubFetch(anchor: DocCommentAnchor | null, access: 'read' | 'write'): void {
+function stubFetch(anchor: DocCommentAnchor | null, access: 'read' | 'write', kind: DocKind): void {
   globalThis.fetch = mock((input: string | URL | Request) => {
     const url = String(input);
     const body = (() => {
       if (url.includes('/comments')) return commentPayload(anchor);
       if (url.startsWith('/api/docs/doc_1')) {
         return {
-          doc,
+          doc: { ...doc, kind, content: kind === 'html' ? '<p>Launch plan</p>' : MARKDOWN },
           contentHtml: '<h1>Launch plan</h1><p>The launch is blocked on the migration.</p>',
           attachments: [],
           author: { id: 'user_1', name: 'Ada', image: null },
@@ -141,8 +144,12 @@ function marks(commentId: string): Element[] {
   return [...document.querySelectorAll(`[data-doc-comment-anchor="${commentId}"]`)];
 }
 
-async function open(canWrite: boolean, anchor: DocCommentAnchor | null) {
-  stubFetch(anchor, canWrite ? 'write' : 'read');
+async function open(
+  canWrite: boolean,
+  anchor: DocCommentAnchor | null,
+  kind: DocKind = 'markdown',
+) {
+  stubFetch(anchor, canWrite ? 'write' : 'read', kind);
   render(wrap(<DocSurface docId="doc_1" canWriteDocs={canWrite} canPublish={false} />));
   await screen.findByTestId('doc-comments');
 }
@@ -238,6 +245,20 @@ describe('a doc opened with an anchored comment on it', () => {
     await waitFor(() =>
       expect(screen.getByTestId('doc-comment-pending-anchor')).toHaveTextContent(PASSAGE),
     );
+  });
+
+  it('opens an email comment anchor below the read-only HTML preview', async () => {
+    const previous = window.location.href;
+    try {
+      window.history.replaceState(null, '', '/docs/doc_1#doc-comment-c_1');
+      await open(false, null, 'html');
+      expect(screen.getByTestId('html-preview')).toHaveAttribute('srcdoc', '<p>Launch plan</p>');
+      await waitFor(() =>
+        expect(scrolled.some((text) => text.includes('Which migration?'))).toBe(true),
+      );
+    } finally {
+      window.history.replaceState(null, '', previous);
+    }
   });
 
   it('leaves the quote inert in a doc the reader cannot edit', async () => {

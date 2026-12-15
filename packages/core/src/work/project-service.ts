@@ -14,12 +14,16 @@ import {
   type Transaction,
 } from '@orbit/db';
 import { reconcileWatchedRepositories } from '@orbit/services/github';
+import {
+  lockNotificationSubjectAccess,
+  projectConversationKey,
+} from '@orbit/services/notifications';
 import { conflict, notFound } from '@orbit/shared/errors';
 import type { SyncAction } from '@orbit/shared/events';
 import { scopes } from '@orbit/shared/events';
 import type { Principal } from '@orbit/shared/policy';
 import { assertCan, assertInTeam, teamScope } from '@orbit/shared/policy';
-import { shiftCalendarDate, slugify } from '@orbit/shared/utils';
+import { shiftCalendarDate, slugify, truncate } from '@orbit/shared/utils';
 import {
   projectCreateSchema,
   projectDuplicateSchema,
@@ -29,6 +33,7 @@ import {
 import type { SQL } from 'drizzle-orm';
 import { principalActor } from '../activity/activity-service.ts';
 import { type Executor, newId, requireRow, toDateString } from '../internal.ts';
+import { NOTIFICATION_BODY_LIMIT, notifyRecipients } from '../notifications/notify.ts';
 import { buildSyncAction } from '../realtime/publisher.ts';
 import { nextSyncId } from '../sync/sync-id.ts';
 import { createIssue, type IssueRow } from './issue-service.ts';
@@ -572,6 +577,40 @@ export async function postProjectUpdate(
       .returning();
     const project = requireRow(updatedProject, 'That project does not exist.');
 
+    const leadId = project.leadId;
+    const canNotifyLead =
+      leadId !== null &&
+      leadId !== principal.userId &&
+      (await lockNotificationSubjectAccess(tx, {
+        organizationId: project.organizationId,
+        userId: leadId,
+        subjectType: 'project',
+        subjectId: project.id,
+      }));
+    const notifications = canNotifyLead
+      ? await notifyRecipients(tx, [
+          {
+            organizationId: project.organizationId,
+            type: 'project_update',
+            reason: 'subscribed',
+            actor,
+            entityType: 'project',
+            entityId: project.id,
+            userIds: [leadId],
+            title: `${project.name}: ${parsed.health.replaceAll('_', ' ')}`,
+            body: truncate(update.body, NOTIFICATION_BODY_LIMIT),
+            url: `/projects/${project.slug}/activity`,
+            source: {
+              sourceEventKey: `orbit-project-update:${update.id}`,
+              subjectType: 'project',
+              subjectKey: projectConversationKey(project.id),
+              occurredAt: update.createdAt,
+              payload: { subjectId: project.id, updateId: update.id },
+            },
+          },
+        ])
+      : [];
+
     return {
       update,
       project,
@@ -586,6 +625,7 @@ export async function postProjectUpdate(
           data: { ...project, latestUpdate: update },
           actor,
         }),
+        ...notifications,
       ],
     };
   });

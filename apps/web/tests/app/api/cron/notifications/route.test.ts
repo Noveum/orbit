@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from 'bun:test';
 import type { SyncAction } from '@orbit/shared/events';
-import { z } from 'zod';
+import { CRON_SCHEDULE } from '@/lib/cloudflare/cron-schedule.ts';
 
 const SECRET = 'a-notifications-cron-secret-that-is-long-enough';
 const previousSecret = process.env['CRON_SECRET'];
@@ -11,6 +11,7 @@ const publishDeltas = mock((actions: SyncAction[]) => {
   published.push([...actions]);
   return Promise.resolve();
 });
+const deliverWeeklyReports = mock(() => Promise.resolve({ delivered: 0, failed: 0 }));
 const deliverPendingSlackDms = mock(() => Promise.resolve(3));
 const deliverPendingSlackChannels = mock(() => Promise.resolve(2));
 const deliverPendingNotificationEmails = mock(() => Promise.resolve(5));
@@ -40,6 +41,7 @@ const previousGithubPrivateKey = process.env['GITHUB_APP_PRIVATE_KEY'];
 
 mock.module('@orbit/core', () => ({
   ...core,
+  deliverWeeklyReports,
   deliverPendingSlackDms,
   deliverPendingSlackChannels,
   deliverPendingNotificationEmails,
@@ -82,6 +84,7 @@ beforeEach(() => {
   process.env['RESEND_API_KEY'] = 'test-resend';
   process.env['EMAIL_FROM'] = 'Orbit <notifications@example.com>';
   process.env['NOTIFICATION_PROVIDERS_PAUSED'] = 'false';
+  deliverWeeklyReports.mockClear();
   deliverPendingSlackChannels.mockClear();
   deliverPendingNotificationEmails.mockClear();
   wakeDueNotificationConversations.mockClear();
@@ -115,6 +118,7 @@ describe('GET /api/cron/notifications', () => {
     expect(await response.json()).toEqual({
       delivered: 10,
       providers: { slackDms: 3, slackChannels: 2, emails: 5 },
+      weekly: { delivered: 0, failed: 0 },
       snoozes: { woken: 0, stale: 0 },
       github: {
         configured: true,
@@ -126,6 +130,7 @@ describe('GET /api/cron/notifications', () => {
         failed: 0,
       },
     });
+    expect(deliverWeeklyReports).toHaveBeenCalledTimes(1);
     expect(deliverPendingSlackDms).toHaveBeenCalledTimes(1);
     expect(deliverPendingSlackChannels).toHaveBeenCalledTimes(1);
     expect(deliverPendingNotificationEmails).toHaveBeenCalledTimes(1);
@@ -141,6 +146,7 @@ describe('GET /api/cron/notifications', () => {
     expect(await response.json()).toEqual({
       delivered: 5,
       providers: { slackDms: 0, slackChannels: 0, emails: 5 },
+      weekly: { delivered: 0, failed: 0 },
       snoozes: { woken: 0, stale: 0 },
       github: {
         configured: true,
@@ -187,6 +193,7 @@ describe('GET /api/cron/notifications', () => {
     expect(await response.json()).toEqual({
       delivered: 10,
       providers: { slackDms: 3, slackChannels: 2, emails: 5 },
+      weekly: { delivered: 0, failed: 0 },
       snoozes: { woken: 0, stale: 0 },
       github: {
         configured: true,
@@ -209,6 +216,7 @@ describe('GET /api/cron/notifications', () => {
     expect(await response.json()).toEqual({
       delivered: 10,
       providers: { slackDms: 3, slackChannels: 2, emails: 5 },
+      weekly: { delivered: 0, failed: 0 },
       snoozes: { woken: 0, stale: 0 },
       github: {
         configured: false,
@@ -238,6 +246,7 @@ describe('GET /api/cron/notifications', () => {
     expect(deliverPendingSlackDms).not.toHaveBeenCalled();
     expect(deliverPendingSlackChannels).not.toHaveBeenCalled();
     expect(deliverPendingNotificationEmails).not.toHaveBeenCalled();
+    expect(deliverWeeklyReports).not.toHaveBeenCalled();
     expect(reconcilePendingGithubWork).toHaveBeenCalledTimes(1);
     expect(wakeDueNotificationConversations).toHaveBeenCalledTimes(1);
   });
@@ -265,15 +274,11 @@ describe('GET /api/cron/notifications', () => {
   });
 });
 
-const vercelConfigSchema = z.object({
-  crons: z.array(z.object({ path: z.string(), schedule: z.string() })),
-});
-
 describe('notification delivery schedule', () => {
-  it('runs every minute', async () => {
-    const url = new URL('../../../../../vercel.json', import.meta.url);
-    const config = vercelConfigSchema.parse(JSON.parse(await Bun.file(url).text()));
-    const notifications = config.crons.find((cron) => cron.path === '/api/cron/notifications');
-    expect(notifications?.schedule).toBe('* * * * *');
+  it('runs every minute', () => {
+    const schedule = Object.entries(CRON_SCHEDULE).find(([, paths]) =>
+      paths.includes('/api/cron/notifications'),
+    );
+    expect(schedule?.[0]).toBe('* * * * *');
   });
 });

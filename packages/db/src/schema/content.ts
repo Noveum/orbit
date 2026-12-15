@@ -41,6 +41,9 @@ export const comment = pgTable(
   },
   (table) => [
     index('comment_issue_idx').on(table.issueId, table.createdAt),
+    index('comment_author_week_idx')
+      .on(table.organizationId, table.authorId, table.createdAt)
+      .where(sql`${table.deletedAt} is null`),
     index('comment_parent_idx').on(table.parentId),
   ],
 );
