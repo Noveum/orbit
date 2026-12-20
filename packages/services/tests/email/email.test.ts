@@ -237,6 +237,19 @@ describe('templates', () => {
     }
     expect(senderLine).toBe('Sent by Orbit by Noveum, the task manager your workspace uses.');
   });
+
+  it('keeps the Orbit by Noveum wordmark on one line on narrow screens', async () => {
+    const { html } = await inviteEmail({
+      organizationName: 'Acme',
+      inviterName: 'Ada',
+      role: 'member',
+      acceptUrl: 'https://orbit.local/invite/abc',
+    });
+    const wordmark = html.match(
+      /<p\b[^>]*style="([^"]*)"[^>]*>(?:(?!<\/p>)[\s\S])*? by Noveum<\/span>/,
+    );
+    expect(wordmark?.[1]).toContain('white-space:nowrap');
+  });
 });
 
 describe('createEmailTransport', () => {

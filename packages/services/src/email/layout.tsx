@@ -253,6 +253,7 @@ export function Layout({
                     fontWeight: 700,
                     letterSpacing: '-0.7px',
                     margin: 0,
+                    whiteSpace: 'nowrap',
                   }}
                 >
                   <span aria-hidden="true" className="link" style={{ color: palette.accent }}>
