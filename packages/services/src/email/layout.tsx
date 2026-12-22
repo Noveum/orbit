@@ -63,6 +63,14 @@ const theme = `
 @media (max-width: 480px) { .pad { padding: 22px 18px !important; } .field-label { min-height: 33px !important; } .canvas > table > tbody > tr > td { padding: 12px 6px !important; } }
 `;
 
+export const brandName = 'Orbit by Noveum';
+const brandOwner = 'Noveum';
+export const senderLine = `Sent by ${brandName}, the task manager your workspace uses.`;
+
+export function signed(text: string): string {
+  return `${text.trimEnd()}\n\n${senderLine}`;
+}
+
 export const paragraphStyle = {
   color: palette.text,
   fontSize: '15px',
@@ -245,12 +253,24 @@ export function Layout({
                     fontWeight: 700,
                     letterSpacing: '-0.7px',
                     margin: 0,
+                    whiteSpace: 'nowrap',
                   }}
                 >
                   <span aria-hidden="true" className="link" style={{ color: palette.accent }}>
                     ◉{' '}
                   </span>
                   Orbit
+                  <span
+                    className="muted"
+                    style={{
+                      color: palette.muted,
+                      fontSize: '12px',
+                      fontWeight: 500,
+                      letterSpacing: 0,
+                    }}
+                  >
+                    {` by ${brandOwner}`}
+                  </span>
                 </Text>
               </Column>
               <Column align="right" style={{ verticalAlign: 'middle' }}>
@@ -286,6 +306,9 @@ export function Layout({
             <Hr className="rule" style={{ borderColor: palette.border, margin: '26px 0 14px' }} />
             <Text className="muted" style={mutedStyle}>
               {footer ?? 'You receive these updates through your Orbit notification settings.'}
+            </Text>
+            <Text className="muted" style={{ ...mutedStyle, fontSize: '12px', marginTop: '10px' }}>
+              {senderLine}
             </Text>
           </Section>
         </Container>
