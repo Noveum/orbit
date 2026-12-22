@@ -14,6 +14,7 @@ import {
   Panel,
   palette,
   paragraphStyle,
+  signed,
 } from './layout.tsx';
 import type { EmailMessage } from './transports.ts';
 
@@ -155,14 +156,16 @@ export async function signInCodeEmail(props: SignInCodeProps): Promise<EmailCont
   return {
     subject,
     html,
-    text: [
-      'Sign in to Orbit',
-      '',
-      `Use this code to sign in as ${props.email}:`,
-      props.code,
-      '',
-      'The code expires in five minutes and can be used once.',
-    ].join('\n'),
+    text: signed(
+      [
+        'Sign in to Orbit',
+        '',
+        `Use this code to sign in as ${props.email}:`,
+        props.code,
+        '',
+        'The code expires in five minutes and can be used once.',
+      ].join('\n'),
+    ),
   };
 }
 
@@ -185,14 +188,16 @@ export async function resetPasswordEmail(props: ResetPasswordProps): Promise<Ema
   return {
     subject,
     html,
-    text: [
-      'Reset your Orbit password',
-      '',
-      `Use this link to reset the password for ${props.email}:`,
-      props.url,
-      '',
-      'The link expires shortly and can be used once. If you did not ask for it, ignore this email.',
-    ].join('\n'),
+    text: signed(
+      [
+        'Reset your Orbit password',
+        '',
+        `Use this link to reset the password for ${props.email}:`,
+        props.url,
+        '',
+        'The link expires shortly and can be used once. If you did not ask for it, ignore this email.',
+      ].join('\n'),
+    ),
   };
 }
 
@@ -233,13 +238,15 @@ export async function inviteEmail(props: InviteProps): Promise<EmailContent> {
   return {
     subject,
     html,
-    text: [
-      `${props.inviterName} invited you to join ${props.organizationName} on Orbit as a ${props.role}.`,
-      '',
-      'Accept the invitation:',
-      props.acceptUrl,
-      ...(expiration ? ['', expiration] : []),
-    ].join('\n'),
+    text: signed(
+      [
+        `${props.inviterName} invited you to join ${props.organizationName} on Orbit as a ${props.role}.`,
+        '',
+        'Accept the invitation:',
+        props.acceptUrl,
+        ...(expiration ? ['', expiration] : []),
+      ].join('\n'),
+    ),
   };
 }
 
@@ -263,7 +270,9 @@ export async function inviteAcceptedEmail(props: InviteAcceptedProps): Promise<E
   return {
     subject,
     html,
-    text: `${props.memberName} accepted your invitation and is now a member of ${props.organizationName}.${subscriptionText(props.settingsUrl)}`,
+    text: signed(
+      `${props.memberName} accepted your invitation and is now a member of ${props.organizationName}.${subscriptionText(props.settingsUrl)}`,
+    ),
   };
 }
 
@@ -286,13 +295,14 @@ export async function issueAssignedEmail(props: IssueAssignedProps): Promise<Ema
   return {
     subject,
     html,
-    text:
+    text: signed(
       [
         `${props.assignerName} assigned ${props.issueIdentifier} to you.`,
         props.issueTitle,
         '',
         props.url,
       ].join('\n') + subscriptionText(props.settingsUrl),
+    ),
   };
 }
 
@@ -313,8 +323,9 @@ export async function mentionEmail(props: MentionProps): Promise<EmailContent> {
   return {
     subject,
     html,
-    text:
+    text: signed(
       [subject, '', props.excerpt, '', props.url].join('\n') + subscriptionText(props.settingsUrl),
+    ),
   };
 }
 
@@ -338,7 +349,7 @@ export async function commentEmail(props: CommentProps): Promise<EmailContent> {
   return {
     subject,
     html,
-    text:
+    text: signed(
       [
         `${props.actorName} commented on ${props.issueIdentifier} ${props.issueTitle}`,
         '',
@@ -346,6 +357,7 @@ export async function commentEmail(props: CommentProps): Promise<EmailContent> {
         '',
         props.url,
       ].join('\n') + subscriptionText(props.settingsUrl),
+    ),
   };
 }
 
@@ -389,7 +401,11 @@ export async function digestEmail(props: DigestProps): Promise<EmailContent> {
     }
     lines.push('');
   }
-  return { subject, html, text: lines.join('\n').trim() + subscriptionText(props.settingsUrl) };
+  return {
+    subject,
+    html,
+    text: signed(lines.join('\n').trim() + subscriptionText(props.settingsUrl)),
+  };
 }
 
 const eventTones = new Map<string, 'success' | 'warning' | 'danger'>([
@@ -514,25 +530,27 @@ export async function notificationEmail(event: {
   return {
     subject: event.title,
     html,
-    text: [
-      event.title,
-      byline,
-      body,
-      ...(event.issue
-        ? [
-            `${event.issue.identifier} ${event.issue.title}`,
-            event.issue.description,
-            event.issue.due,
-            [event.issue.state, event.issue.priority, event.issue.estimate].join(' · '),
-            event.issue.project,
-            `Updated ${event.issue.updated}`,
-          ]
-        : []),
-      ...(sourceUrl ? [`${action}: ${sourceUrl}`, `Open in Orbit: ${event.url}`] : [event.url]),
-      subscriptionLabel,
-      event.settingsUrl,
-    ]
-      .filter(Boolean)
-      .join('\n\n'),
+    text: signed(
+      [
+        event.title,
+        byline,
+        body,
+        ...(event.issue
+          ? [
+              `${event.issue.identifier} ${event.issue.title}`,
+              event.issue.description,
+              event.issue.due,
+              [event.issue.state, event.issue.priority, event.issue.estimate].join(' · '),
+              event.issue.project,
+              `Updated ${event.issue.updated}`,
+            ]
+          : []),
+        ...(sourceUrl ? [`${action}: ${sourceUrl}`, `Open in Orbit: ${event.url}`] : [event.url]),
+        subscriptionLabel,
+        event.settingsUrl,
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
+    ),
   };
 }
