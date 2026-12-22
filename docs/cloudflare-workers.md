@@ -153,7 +153,8 @@ Three things keep the round trips down, and all three matter:
   every query on a fresh connection. `apps/web/vite.config.ts` rewrites that one
   decision in the driver's connection module so a pool that does not fetch
   types sends strings as text in the same round trip as the parse and describe,
-  as the driver already does for numbers. A query with a `Date`, boolean,
+  while untyped numbers still wait until the driver has seen the parameter
+  types and the number is finite. A query with a `Date`, boolean,
   `Buffer` or array parameter still waits for the description. The build checks
   the installed driver before rewriting it and verifies the resulting condition
   in the compiled server bundle.
