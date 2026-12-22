@@ -29,6 +29,7 @@ export function requestWithoutCf(request: Request): Request {
   return new Proxy(request, {
     get(target, property) {
       if (property === 'cf') throw new TypeError('Illegal invocation');
+      if (property === 'clone') return () => requestWithoutCf(target.clone());
       const value: unknown = Reflect.get(target, property, target);
       return typeof value === 'function' ? value.bind(target) : value;
     },
