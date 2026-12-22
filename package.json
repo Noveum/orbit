@@ -82,11 +82,11 @@
     "preview:storage-check": "docker compose --env-file .env.docker.local -f deploy/docker/compose.yaml run --rm tools bun scripts/smoke-docker-storage.ts"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.9",
+    "@biomejs/biome": "2.6.10",
     "@orbit/shared": "workspace:*",
     "@types/bun": "1.4.5",
     "lefthook": "2.2.4",
-    "oxc-parser": "0.159.0",
+    "oxc-parser": "0.163.0",
     "typescript": "7.0.2",
     "vitepress": "1.6.4"
   },

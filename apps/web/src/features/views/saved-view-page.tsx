@@ -2,7 +2,7 @@
 
 import { conditionsOf, viewStateDirty } from '@orbit/shared/filters';
 import { Columns3, LayoutList, SearchX } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge.tsx';
 import { EmptyState } from '@/components/ui/empty-state.tsx';
 import { FilterBar } from '@/features/filters/filter-bar.tsx';
@@ -102,6 +102,7 @@ function SavedViewBody({ view }: { view: View }) {
     scopeToTeam: false,
     scope: scope.query,
   });
+  const boardScrollLeft = useRef(0);
   const boardVisibility = useBoardVisibilityHold(
     JSON.stringify([view.id, layout, boardVisibilityConfig(config), scope.query, workspace.role]),
     model.shownCount === 0,
@@ -172,6 +173,7 @@ function SavedViewBody({ view }: { view: View }) {
         filtered={model.filtered}
         keepBoardMounted={boardVisibility.held}
         onVisibilityActivityStart={boardVisibility.start}
+        boardScrollLeft={boardScrollLeft}
         loading={issues.isPending}
         failed={issues.isLoadingError}
         onRetry={() => {
@@ -213,6 +215,7 @@ interface SavedViewContentProps {
   readonly filtered: boolean;
   readonly keepBoardMounted: boolean;
   readonly onVisibilityActivityStart: () => () => void;
+  readonly boardScrollLeft: RefObject<number>;
   readonly loading: boolean;
   readonly failed: boolean;
   readonly onRetry: () => void;
@@ -235,6 +238,7 @@ function SavedViewContent({
   filtered,
   keepBoardMounted,
   onVisibilityActivityStart,
+  boardScrollLeft,
   loading,
   failed,
   onRetry,
@@ -286,6 +290,7 @@ function SavedViewContent({
           columnSource={columnSource}
           filtered={filtered}
           onVisibilityActivityStart={onVisibilityActivityStart}
+          scrollLeftMemory={boardScrollLeft}
         />
       </div>
     );

@@ -2471,3 +2471,46 @@ describe('Board windowing', () => {
     expect(onLoadMore).not.toHaveBeenCalled();
   });
 });
+
+describe('Board horizontal scroll', () => {
+  function scrolledBoard(contextKey: string, memory: { current: number }) {
+    const groups = groupIssues(
+      [issue(), third],
+      'state',
+      { states: [todo, doing], members: [], projects: [], cycles: [], labels: [] },
+      { showEmptyGroups: true, ordering: 'manual' },
+    );
+    return (
+      <QueryClientProvider client={new QueryClient()}>
+        <TooltipProvider>
+          <ToastProvider>
+            <HotkeyProvider>
+              <Board key={contextKey} groups={groups} draggable={false} scrollLeftMemory={memory} />
+            </HotkeyProvider>
+          </ToastProvider>
+        </TooltipProvider>
+      </QueryClientProvider>
+    );
+  }
+
+  function boardViewport(): HTMLElement {
+    const viewport = screen.getByTestId('board-column-Todo').parentElement;
+    if (viewport === null) throw new Error('board viewport missing');
+    return viewport;
+  }
+
+  it('keeps the horizontal scroll position when a filter change remounts the board', () => {
+    const memory = { current: 0 };
+    const rendered = render(scrolledBoard('unfiltered', memory));
+    const before = boardViewport();
+    before.scrollLeft = 480;
+    fireEvent.scroll(before);
+
+    rendered.rerender(scrolledBoard('filtered', memory));
+
+    const after = boardViewport();
+    expect(after).not.toBe(before);
+    expect(after.scrollLeft).toBe(480);
+    rendered.unmount();
+  });
+});

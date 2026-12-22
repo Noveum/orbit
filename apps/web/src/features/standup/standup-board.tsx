@@ -4,7 +4,7 @@ import type { OrgRole } from '@orbit/shared/constants';
 import type { DisplayProperty, GroupByField, IssueOrdering } from '@orbit/shared/filters';
 import { SearchX } from 'lucide-react';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EmptyState } from '@/components/ui/empty-state.tsx';
 import { Skeleton } from '@/components/ui/skeleton.tsx';
 import { FilterBar } from '@/features/filters/filter-bar.tsx';
@@ -136,6 +136,7 @@ function LoadedStandupBoard({
     scopeToTeam: false,
     scope,
   });
+  const boardScrollLeft = useRef(0);
   const boardVisibility = useBoardVisibilityHold(
     JSON.stringify([selectedId, workType, aiOnly, boardVisibilityConfig(config), workspace.role]),
     model.shownCount === 0,
@@ -203,6 +204,7 @@ function LoadedStandupBoard({
         }}
         keepBoardMounted={boardVisibility.held}
         onVisibilityActivityStart={boardVisibility.start}
+        boardScrollLeft={boardScrollLeft}
       />
 
       <HiddenFooter
@@ -237,6 +239,7 @@ interface StandupBodyProps {
   readonly onLoadMore: () => void;
   readonly keepBoardMounted: boolean;
   readonly onVisibilityActivityStart: () => () => void;
+  readonly boardScrollLeft: RefObject<number>;
 }
 
 function StandupBody({
@@ -256,6 +259,7 @@ function StandupBody({
   onLoadMore,
   keepBoardMounted,
   onVisibilityActivityStart,
+  boardScrollLeft,
 }: StandupBodyProps) {
   if (loading) {
     return (
@@ -296,6 +300,7 @@ function StandupBody({
         resolveState={resolveState}
         onLoadMore={onLoadMore}
         onVisibilityActivityStart={onVisibilityActivityStart}
+        scrollLeftMemory={boardScrollLeft}
       />
     </div>
   );
