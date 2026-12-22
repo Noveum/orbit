@@ -94,9 +94,13 @@ bun run format          # apply Biome formatting
 bun run check-comments  # comment policy check on its own
 bun run typecheck       # tsc across scripts and every workspace
 bun run db:test-setup   # once, creates the test databases the suites need
-bun run test            # every test suite
-bun run verify          # lint, policy checks, typecheck and tests, as CI runs them
+bun run test            # unit and integration tests
+bun run verify          # run the lint, policy, type and test checks together
 ```
+
+CI also checks schema drift, builds the app and Workers, and runs the Docker
+gateway and Playwright tests separately.
+
 `bun install` runs the `prepare` script, which calls `lefthook install`. On
 pre-commit lefthook runs Biome with `--write` and the comment check on staged
 files. On pre-push it runs `bun run typecheck` and `bun run lint`.
