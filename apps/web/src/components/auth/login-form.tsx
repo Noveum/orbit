@@ -23,14 +23,7 @@ export interface LoginFormProps {
 }
 
 type Pending =
-  | 'passkey'
-  | 'google'
-  | 'github'
-  | 'otp-send'
-  | 'otp-verify'
-  | 'password'
-  | 'forgot'
-  | null;
+  'passkey' | 'google' | 'github' | 'otp-send' | 'otp-verify' | 'password' | 'forgot' | null;
 
 function messageOf(error: unknown, fallback: string): string {
   if (error instanceof Error && error.message.length > 0) return error.message;

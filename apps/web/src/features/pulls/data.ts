@@ -81,11 +81,7 @@ export interface PullRequestDetail extends PullRequestRow {
 }
 
 export type GithubReach =
-  | 'not_installed'
-  | 'suspended'
-  | 'no_repositories'
-  | 'repositories_untracked'
-  | 'connected';
+  'not_installed' | 'suspended' | 'no_repositories' | 'repositories_untracked' | 'connected';
 
 async function currentPrincipal(principal: Principal): Promise<Principal | null> {
   const [[membership], teamRows] = await Promise.all([
