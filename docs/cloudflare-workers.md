@@ -10,6 +10,10 @@ This page covers what the Worker is made of, how to run it locally, how to
 deploy it with Workers Builds, how pull request previews work, and what to check
 before pointing a domain at it.
 
+The Worker build uploads source maps with file names and line mappings. It omits
+embedded source text to stay under Cloudflare's 15 MiB compressed map limit.
+Use the deployed commit to look up the source at a reported location.
+
 ## What changes on Workers
 
 | Concern | Node (Docker) | Workers |
