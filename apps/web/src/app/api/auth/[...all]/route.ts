@@ -811,7 +811,7 @@ async function handleMcpTokenRequest(request: Request): Promise<Response> {
   );
 }
 
-function getAuthResponse(request: Request): Promise<Response> | Response {
+export function GET(request: Request): Promise<Response> | Response {
   const url = new URL(request.url);
   if (url.pathname === MCP_AUTHORIZE_PATH || url.pathname === '/api/auth/oauth2/authorize') {
     const callbacks = url.searchParams.getAll('redirect_uri');
@@ -863,10 +863,6 @@ function postAuthResponse(request: Request): Promise<Response> {
     return withSocketRevocation(new Request(url, request), handlers.POST);
   }
   return withSocketRevocation(request, handlers.POST);
-}
-
-export function GET(request: Request): Promise<Response> {
-  return withDatabaseLogBoundary(() => getAuthResponse(request));
 }
 
 export function POST(request: Request): Promise<Response> {

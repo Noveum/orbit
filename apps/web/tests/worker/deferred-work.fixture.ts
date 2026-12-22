@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 mock.module('cloudflare:workers', () => ({ DurableObject: class {} }));
 
-const failure = new Error('GitHub is unavailable');
+let failure = new Error('GitHub is unavailable');
 let failing = true;
 mock.module('../../src/lib/background/perform.ts', () => ({
   performDeferredWork: () => (failing ? Promise.reject(failure) : Promise.resolve()),
@@ -27,6 +27,8 @@ Object.defineProperty(object, 'ctx', {
 });
 await assert.rejects(object.alarm(), failure);
 assert.deepEqual(values.get('work'), work);
+failure = new Error('Failed query: select 1 params: SyntheticToken');
+await assert.rejects(object.alarm(), { name: 'DatabaseError', message: 'Database query failed.' });
 failing = false;
 await object.alarm();
 assert.equal(values.size, 0);

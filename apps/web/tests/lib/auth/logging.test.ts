@@ -93,9 +93,22 @@ it('keeps bound credentials out of session, raw router errors and diagnostic mes
     );
     expect(redirected.status).toBe(302);
     expect(redirected.headers.get('location')).toBe('http://localhost:3000/login');
-    const navigation = Object.assign(new Error('navigation'), { digest: 'NEXT_REDIRECT' });
-    const unrelated = authHttpHandler(() => Promise.reject(navigation));
-    await expect(unrelated(new Request('http://localhost:3000'))).rejects.toBe(navigation);
+    const navigation = Object.assign(new Error('NEXT_REDIRECT'), {
+      digest: 'NEXT_REDIRECT;replace;/login;307;',
+    });
+    const navigates = authHttpHandler(() => Promise.reject(navigation));
+    await expect(navigates(new Request('http://localhost:3000'))).rejects.toBe(navigation);
+    const unexpected = authHttpHandler(() => Promise.reject(new Error(token)));
+    expect((await unexpected(new Request('http://localhost:3000'))).status).toBe(500);
+    expect(capture.mock.lastCall).toEqual([
+      'Authentication request failed',
+      { error: 'Unexpected authentication error.' },
+    ]);
+    authLoggingOptions.logger.log('error', `Invalid origin: http://${token}`);
+    expect(capture.mock.lastCall).toEqual([
+      'Authentication diagnostic',
+      { event: 'auth.diagnostic', reason: 'Invalid origin' },
+    ]);
     authLoggingOptions.logger.log('error', token, { secret: token });
     const logs = inspect(capture.mock.calls, { depth: null });
     expect(logs).toContain('28P01');

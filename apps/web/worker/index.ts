@@ -4,6 +4,7 @@ import { withDatabaseLogBoundary } from '@orbit/shared/utils';
 import app from 'vinext/server/fetch-handler';
 import { withEdgeClientAddress } from '../src/lib/cloudflare/client-address.ts';
 import { runCronJobs } from '../src/lib/cloudflare/cron-schedule.ts';
+import { redactDatabaseLogs } from '../src/lib/database-log-redaction.ts';
 import { realtimeHub, type WorkerBindings } from './bindings.ts';
 import { connectWorkerRuntime } from './runtime.ts';
 
@@ -13,6 +14,7 @@ export { RealtimeHubObject } from './realtime-hub.ts';
 
 const REALTIME_PATH = '/api/ws';
 
+redactDatabaseLogs();
 connectWorkerRuntime();
 
 function serve(

@@ -1,3 +1,4 @@
+import { safeErrorFields } from '@orbit/shared/utils';
 import { after } from 'next/server';
 import { performDeferredWork } from './perform.ts';
 import { type DeferredWork, deferredWorkKey } from './work.ts';
@@ -20,7 +21,7 @@ async function handedToDurableWork(work: DeferredWork): Promise<boolean> {
   } catch (error: unknown) {
     console.error(
       `Could not hand ${deferredWorkKey(work)} to durable background work, running it with the request.`,
-      error,
+      safeErrorFields(error),
     );
     return false;
   }
@@ -34,7 +35,7 @@ export async function runDeferredWork(
   try {
     await perform(work);
   } catch (error: unknown) {
-    console.error(`Background work ${deferredWorkKey(work)} failed.`, error);
+    console.error(`Background work ${deferredWorkKey(work)} failed.`, safeErrorFields(error));
   }
 }
 
