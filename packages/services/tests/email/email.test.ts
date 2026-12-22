@@ -20,6 +20,7 @@ import {
   sendEmail,
   signInCodeEmail,
 } from '../../src/email/index.ts';
+import { senderLine } from '../../src/email/layout.tsx';
 import { withRollback } from '../../src/test-database.ts';
 
 class RecordingTransport implements EmailTransport {
@@ -128,6 +129,8 @@ describe('templates', () => {
       expect(part).not.toContain('hidden tail');
     }
     expect(message.html).toContain('View reply');
+    expect(message.html).toContain(senderLine);
+    expect(message.text.endsWith(`\n\n${senderLine}`)).toBe(true);
   });
 
   it('opens the exact pull request comment and keeps the linked Orbit issue', async () => {
@@ -188,6 +191,64 @@ describe('templates', () => {
     }
     expect(content.text).toContain('COMPLETED');
     expect(content.text).toContain('IN PROGRESS');
+  });
+
+  it('names Orbit by Noveum as the sender of every email', async () => {
+    const settingsUrl = 'https://orbit.local/settings/notifications';
+    const emails = await Promise.all([
+      signInCodeEmail({ code: '123456', email: 'ada@orbit.local' }),
+      resetPasswordEmail({ url: 'https://orbit.local/reset', email: 'ada@orbit.local' }),
+      inviteEmail({
+        organizationName: 'Acme',
+        inviterName: 'Ada',
+        role: 'member',
+        acceptUrl: 'https://orbit.local/invite/abc',
+      }),
+      inviteAcceptedEmail({ organizationName: 'Acme', memberName: 'Grace', settingsUrl }),
+      issueAssignedEmail({
+        issueIdentifier: 'ORB-7',
+        issueTitle: 'Ship it',
+        assignerName: 'Ada',
+        url: 'https://orbit.local/issue/ORB-7',
+        settingsUrl,
+      }),
+      mentionEmail({
+        actorName: 'Ada',
+        context: 'ORB-7',
+        excerpt: 'Ping',
+        url: 'https://orbit.local/issue/ORB-7',
+        settingsUrl,
+      }),
+      commentEmail({
+        actorName: 'Ada',
+        issueIdentifier: 'ORB-7',
+        issueTitle: 'Ship it',
+        excerpt: 'Done',
+        url: 'https://orbit.local/issue/ORB-7',
+        settingsUrl,
+      }),
+      digestEmail({ organizationName: 'Acme', period: 'Today', sections: [], settingsUrl }),
+    ]);
+    for (const email of emails) {
+      expect(email.html).toContain('Orbit');
+      expect(email.html).toContain(' by Noveum');
+      expect(email.html).toContain(senderLine);
+      expect(email.text.endsWith(`\n\n${senderLine}`)).toBe(true);
+    }
+    expect(senderLine).toBe('Sent by Orbit by Noveum, the task manager your workspace uses.');
+  });
+
+  it('keeps the Orbit by Noveum wordmark on one line on narrow screens', async () => {
+    const { html } = await inviteEmail({
+      organizationName: 'Acme',
+      inviterName: 'Ada',
+      role: 'member',
+      acceptUrl: 'https://orbit.local/invite/abc',
+    });
+    const wordmark = html.match(
+      /<p\b[^>]*style="([^"]*)"[^>]*>(?:(?!<\/p>)[\s\S])*? by Noveum<\/span>/,
+    );
+    expect(wordmark?.[1]).toContain('white-space:nowrap');
   });
 });
 

@@ -77,6 +77,11 @@ function driverBindsWithoutDescribing(): Plugin {
 }
 
 export default defineConfig({
+  build: {
+    rolldownOptions: {
+      output: { sourcemapExcludeSources: true },
+    },
+  },
   plugins: [
     emailsRenderWithClientReact(),
     driverBindsWithoutDescribing(),
