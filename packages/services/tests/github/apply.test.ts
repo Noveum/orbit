@@ -751,7 +751,11 @@ describe('applyGithubEvent', () => {
         eventName: 'pull_request_review',
         body: {
           action: 'submitted',
-          review: { state: 'changes_requested', user: { login: 'rev', id: 900 } },
+          review: {
+            state: 'changes_requested',
+            body: 'Please preserve keyboard focus.',
+            user: { login: 'rev', id: 900 },
+          },
           pull_request: {
             number: 7,
             title: 'Rework dashboard',
@@ -764,9 +768,12 @@ describe('applyGithubEvent', () => {
         },
       });
       expect(await currentStateName(tx, fixture.issueId)).toBe('In Review');
-      expect(result.notificationEvents.some((event) => event.type === 'pr_review_submitted')).toBe(
-        true,
-      );
+      expect(
+        result.notificationEvents.find((event) => event.type === 'pr_review_submitted'),
+      ).toMatchObject({
+        title: 'Changes requested on Rework dashboard',
+        body: 'acme/web#7\nPlease preserve keyboard focus.',
+      });
     });
   });
 

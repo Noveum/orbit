@@ -22,13 +22,26 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import type { OrgRole } from '@orbit/shared/constants';
-import type { DisplayOptions, DisplayProperty, GroupByField } from '@orbit/shared/filters';
+import type {
+  DisplayOptions,
+  DisplayProperty,
+  GroupByField,
+  IssueOrdering,
+} from '@orbit/shared/filters';
 import { DEFAULT_DISPLAY_PROPERTIES, emptyFilterGroup } from '@orbit/shared/filters';
 import { permissionsFor } from '@orbit/shared/policy';
 import type { IssueMoveExpected } from '@orbit/shared/validators';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Button } from '@/components/ui/button.tsx';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog.tsx';
 import { applyDisplayFilters, displayFiltersHideRows } from '@/features/filters/display-filter.ts';
@@ -99,6 +112,7 @@ export interface BoardProps {
   readonly groupBy?: GroupByField;
   readonly filtered?: boolean;
   readonly onVisibilityActivityStart?: () => () => void;
+  readonly scrollLeftMemory?: RefObject<number>;
 }
 
 const EMPTY_QUERY: IssueQuery = { filter: emptyFilterGroup(), orderBy: 'manual' };
@@ -827,6 +841,7 @@ export function dragTargetSnapshotFor(
 
   const targets = new Map<string, DragTargetSnapshot>();
   for (const group of candidates) {
+    const groupReorderable = reorderable && group.ordering === 'manual';
     const placement = planDrop(
       [group],
       [issue, ...group.issues],
@@ -834,11 +849,11 @@ export function dragTargetSnapshotFor(
       overId,
       groupBy,
       resolveState,
-      reorderable,
+      groupReorderable,
     );
     const position = dropPositionFor([group], issue.id, overId);
     if (placement === null || position === null) continue;
-    const destination: BoardTarget = reorderable
+    const destination: BoardTarget = groupReorderable
       ? { ...position, groupId: group.id }
       : { column: position.column, groupId: group.id };
     if (!targets.has(group.id)) targets.set(group.id, { overId, destination, placement });
@@ -1148,6 +1163,7 @@ export function actorBoardGroups(
   groups: readonly IssueGroup[],
   page: BoardPage | undefined,
   groupBy: GroupByField,
+  ordering: IssueOrdering,
   totals?: Readonly<Record<string, number>>,
   columnTitles?: ReadonlyMap<string, string>,
 ): readonly IssueGroup[] {
@@ -1174,6 +1190,7 @@ export function actorBoardGroups(
           titles.get(id) ?? (id.startsWith('agent:') ? 'Unknown agent (Agent)' : 'Unknown user'),
         color: null,
         category: null,
+        ordering,
         issues: [],
         subGroups: [],
         total,
@@ -1197,6 +1214,7 @@ export function Board({
   resolveState,
   filtered = false,
   onVisibilityActivityStart,
+  scrollLeftMemory,
 }: BoardProps) {
   const { labelById, memberById, stateById, teams, projects, cycles, openQuickCreate } =
     useWorkspace();
@@ -1207,7 +1225,11 @@ export function Board({
   const queryClient = useQueryClient();
   const move = useMoveIssue();
   const positionsIncomplete = boardPositionsAreIncomplete(filtered, columnSource?.display);
-  const boardPage = useBoardPage(columnSource ?? EMPTY_COLUMN, columnSource !== undefined);
+  const boardPage = useBoardPage(
+    columnSource ?? EMPTY_COLUMN,
+    columnSource?.display.sortDoneByCompleted ?? false,
+    columnSource !== undefined,
+  );
   const column = columnSource ?? EMPTY_COLUMN;
   const actorSummary = useIssueSummary(
     summarySearch(null, column.query, groupBy, column.scope),
@@ -1222,10 +1244,18 @@ export function Board({
         providedGroups,
         boardPage.data,
         groupBy,
+        column.query.orderBy,
         actorSummary.data?.groupTotals,
         columnActorTitles,
       ),
-    [providedGroups, boardPage.data, groupBy, actorSummary.data?.groupTotals, columnActorTitles],
+    [
+      providedGroups,
+      boardPage.data,
+      groupBy,
+      column.query.orderBy,
+      actorSummary.data?.groupTotals,
+      columnActorTitles,
+    ],
   );
   const columnsReady = columnsReadyFor(columnSource, boardPage.isPending);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -1260,6 +1290,17 @@ export function Board({
     }));
   }
   const renderedGroups = groups.length > 0 ? groups : groupShells.current;
+
+  useLayoutEffect(() => {
+    const node = boardNode.current;
+    if (node !== null && scrollLeftMemory !== undefined) {
+      node.scrollLeft = scrollLeftMemory.current;
+    }
+  }, [scrollLeftMemory]);
+
+  const rememberScrollLeft = (event: React.UIEvent<HTMLDivElement>) => {
+    if (scrollLeftMemory !== undefined) scrollLeftMemory.current = event.currentTarget.scrollLeft;
+  };
 
   const releasePendingSettlement = useCallback((session: number, cancelFrame: boolean) => {
     const pending = pendingSettlements.current.get(session);
@@ -2089,6 +2130,7 @@ export function Board({
       ref={boardNode}
       className="flex h-full min-h-0 gap-3 overflow-x-auto p-3"
       onKeyDown={handleBoardKeyDown}
+      onScroll={rememberScrollLeft}
     >
       {renderedGroups.map((group) => (
         <BoardColumn
@@ -2248,6 +2290,7 @@ function BoardColumn({
   const owned = useColumnIssues(
     columnSource ?? EMPTY_COLUMN,
     group.id,
+    group.ordering,
     columnSource !== undefined && columnsReady,
   );
   const ownsData = columnSource !== undefined;

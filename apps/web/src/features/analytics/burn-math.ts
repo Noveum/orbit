@@ -1,6 +1,8 @@
 import type { SprintBurnPoint } from '@orbit/core';
 import type { PlotPoint, PlotSeries } from './charts/line-plot.tsx';
 
+export { sprintActualPace as actualPace } from '@orbit/shared/utils';
+
 export type BurnPointLike = Pick<
   SprintBurnPoint,
   'date' | 'workingDay' | 'available' | 'future' | 'completed' | 'remaining'
@@ -101,15 +103,6 @@ export function neededPace(remaining: number, burn: readonly BurnPointLike[]): n
   if (current?.workingDay == null || last?.workingDay == null) return null;
   const daysLeft = last.workingDay - current.workingDay + 1;
   return daysLeft <= 0 ? null : remaining / daysLeft;
-}
-
-export function actualPace(burn: readonly BurnPointLike[]): number | null {
-  const current = burn
-    .filter((point) => !point.future)
-    .reverse()
-    .find((point) => point.workingDay != null);
-  if (current?.workingDay == null) return null;
-  return current.completed / Math.max(1, current.workingDay);
 }
 
 export function forecastDate(

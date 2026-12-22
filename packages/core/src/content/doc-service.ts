@@ -42,7 +42,6 @@ import {
   HIGHLIGHT_START,
   slugify,
   sortOrderBetween,
-  truncate,
 } from '@orbit/shared/utils';
 import {
   DOC_TITLE_LIMIT,
@@ -67,7 +66,8 @@ import { docReaderIds } from '../notifications/audience.ts';
 import { newMentions, resolveHandles } from '../notifications/mentions.ts';
 import {
   docSubscriberIds,
-  NOTIFICATION_BODY_LIMIT,
+  mentionPassage,
+  notificationPassage,
   notifyRecipients,
 } from '../notifications/notify.ts';
 import { findPrincipal } from '../org/member-service.ts';
@@ -1112,7 +1112,7 @@ async function docMentionNotifications(
       entityId: doc.id,
       userIds: mentioned.filter((id) => id !== principal.userId && readers.has(id)),
       title: `Mentioned you in ${doc.title}`,
-      body: truncate(doc.content, NOTIFICATION_BODY_LIMIT),
+      body: mentionPassage(doc.content, handles),
       url: docUrl(doc.id),
       source: {
         sourceEventKey: `orbit-doc:${doc.id}:mentions:${doc.syncId}`,
@@ -1124,6 +1124,16 @@ async function docMentionNotifications(
     },
   ];
   return await notifyRecipients(tx, events);
+}
+
+function docChangeExcerpt(previous: DocRow, doc: DocRow): string {
+  if (previous.content === doc.content) return `Renamed from “${previous.title}”.`;
+  let offset = 0;
+  while (offset < previous.content.length && previous.content[offset] === doc.content[offset])
+    offset++;
+  if (previous.content.slice(offset).endsWith(doc.content.slice(offset)))
+    return 'Removed content from the document.';
+  return notificationPassage(doc.content, offset);
 }
 
 async function docChangeNotifications(
@@ -1159,7 +1169,7 @@ async function docChangeNotifications(
       entityId: doc.id,
       userIds: subscribers.filter((id) => readers.has(id) && !excluded.has(id)),
       title: `Updated ${doc.title}`,
-      body: 'A document you follow has changed.',
+      body: docChangeExcerpt(previous, doc),
       url: docUrl(doc.id),
       source: {
         sourceEventKey: `orbit-doc-version:${version.id}:changed`,

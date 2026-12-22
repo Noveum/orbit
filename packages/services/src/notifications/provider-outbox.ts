@@ -1,12 +1,14 @@
 import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from 'node:crypto';
 import { type Database, schema, type Transaction } from '@orbit/db';
 import {
+  emailEnabledByDefault,
   notificationEmailPayloadSchema,
   notificationProviderPayloadSchema,
   notificationResendResponseSchema,
   notificationSlackNamespaceSchema,
+  storedNotificationEmailSchema,
 } from '@orbit/shared';
-import { randomUUIDv7 } from '@orbit/shared/utils';
+import { randomUUIDv7, workspaceEmailUrl } from '@orbit/shared/utils';
 import {
   and,
   asc,
@@ -28,6 +30,7 @@ import {
   notificationSlackMessage,
 } from '../slack/notification-threads.ts';
 import { lockNotificationSubjectAccess } from './conversation-access.ts';
+import { reserveNotificationEmail } from './email-budget.ts';
 
 type Delivery = typeof schema.notificationDelivery.$inferSelect;
 type Thread = typeof schema.slackNotificationThread.$inferSelect;
@@ -78,7 +81,7 @@ interface Prepared extends Claim {
   readonly payload: unknown;
   readonly token: string | null;
   readonly channelId: string | null;
-  readonly email: ReturnType<typeof notificationEmailPayloadSchema.parse> | null;
+  readonly email: ReturnType<typeof storedNotificationEmailSchema.parse> | null;
 }
 
 function threadIdentity(delivery: Delivery) {
@@ -323,7 +326,7 @@ function encryptionKey() {
 
 function freezeEmail(
   delivery: Delivery,
-  payload: ReturnType<typeof notificationEmailPayloadSchema.parse>,
+  payload: ReturnType<typeof storedNotificationEmailSchema.parse>,
 ) {
   const plaintext = JSON.stringify(payload);
   const iv = randomBytes(12);
@@ -367,7 +370,7 @@ function thawEmail(delivery: Delivery) {
   ]).toString('utf8');
   if (createHash('sha256').update(plaintext).digest('hex') !== delivery.providerPayloadHash)
     throw new Error('Notification payload hash mismatch.');
-  return notificationEmailPayloadSchema.parse(JSON.parse(plaintext));
+  return storedNotificationEmailSchema.parse(JSON.parse(plaintext));
 }
 
 interface ProviderSubject {
@@ -574,6 +577,59 @@ async function slackDestination(
   return { ...connection, channelId: mapping.channelId };
 }
 
+async function issueForEmail(
+  tx: Transaction,
+  event: NonNullable<ProviderSubject['recipientEvent']>,
+  url: URL,
+  appUrl: string,
+) {
+  const identifier = /^\/issue\/([^/]+)$/.exec(url.pathname)?.[1];
+  if (!identifier || url.origin !== new URL(appUrl).origin) return null;
+  const { emailIssue, emailIssueFields } = await import('../email/issue-summary.tsx');
+  const { issue, project, workflowState } = schema;
+  const [row] = await tx
+    .select({ ...emailIssueFields, issueId: issue.id, projectId: project.id })
+    .from(issue)
+    .innerJoin(workflowState, eq(issue.stateId, workflowState.id))
+    .leftJoin(
+      project,
+      and(
+        eq(issue.projectId, project.id),
+        eq(project.organizationId, event.organizationId),
+        isNull(project.archivedAt),
+      ),
+    )
+    .where(
+      and(
+        eq(issue.identifier, identifier),
+        eq(issue.organizationId, event.organizationId),
+        isNull(issue.archivedAt),
+      ),
+    )
+    .limit(1);
+  if (!row) return null;
+  type RelatedSubject = { subjectType: 'issue' | 'project'; subjectId: string };
+  const canRead = (subject: RelatedSubject) =>
+    lockNotificationSubjectAccess(tx, {
+      organizationId: event.organizationId,
+      userId: event.userId,
+      ...subject,
+    });
+  const issueSubject = { subjectType: 'issue', subjectId: row.issueId } as const;
+  if (!(await canRead(issueSubject))) return null;
+  const relatedSubjects: RelatedSubject[] = [issueSubject];
+  const projectSubject = row.projectId
+    ? { subjectType: 'project' as const, subjectId: row.projectId }
+    : null;
+  const visibleProject = projectSubject && (await canRead(projectSubject));
+  if (projectSubject && visibleProject) relatedSubjects.push(projectSubject);
+  const summary = emailIssue(
+    { ...row, project: visibleProject ? row.project : null },
+    workspaceEmailUrl(appUrl, event.organizationId, url.pathname),
+  );
+  return { summary, relatedSubjects };
+}
+
 async function recipientEmail(
   tx: Transaction,
   delivery: Delivery,
@@ -588,6 +644,17 @@ async function recipientEmail(
     return { error: 'verified_email_unavailable', email: null };
   if (delivery.providerPayload !== null) {
     const email = thawEmail(delivery);
+    for (const subject of email.relatedSubjects ?? []) {
+      if (
+        !(await lockNotificationSubjectAccess(tx, {
+          organizationId: delivery.organizationId ?? '',
+          userId: recipient.id,
+          ...subject,
+        }))
+      ) {
+        return { error: 'subject_access_lost', email: null };
+      }
+    }
     if (email.to === recipient.email) return { error: null, email };
     return {
       error: delivery.sendStartedAt === null ? 'verified_email_changed' : 'attempted_email_changed',
@@ -595,13 +662,23 @@ async function recipientEmail(
     };
   }
   if (event === undefined) return { error: 'recipient_event_unavailable', email: null };
+  const appUrl = absoluteNotificationUrl('/');
+  const link = (path: string) =>
+    workspaceEmailUrl(appUrl, event.organizationId, absoluteNotificationUrl(path));
+  const issue = await issueForEmail(tx, event, new URL(absoluteNotificationUrl(event.url)), appUrl);
+  const { notificationEmail } = await import('../email/templates.tsx');
   return {
     error: null,
-    email: notificationEmailPayloadSchema.parse({
+    email: storedNotificationEmailSchema.parse({
+      relatedSubjects: issue?.relatedSubjects,
       from: process.env['EMAIL_FROM'] ?? '',
       to: recipient.email,
-      subject: event.title,
-      text: `${event.body}\n\n${absoluteNotificationUrl(event.url)}`,
+      ...(await notificationEmail({
+        ...event,
+        issue: issue?.summary ?? null,
+        url: link(event.url),
+        settingsUrl: link('/settings/notifications#email-subscriptions'),
+      })),
     }),
   };
 }
@@ -629,12 +706,21 @@ async function recipientPreflight(
     )
     .for('share');
   if (
-    preference?.enabled === false ||
+    !(
+      preference?.enabled ??
+      (delivery.channel !== 'email' || emailEnabledByDefault(event?.type ?? ''))
+    ) ||
     event === undefined ||
     event.userId !== delivery.userId ||
     event.sourceEventId !== delivery.sourceEventId
   )
     return { error: 'recipient_preference_unavailable', email: null };
+  if (
+    delivery.channel === 'email' &&
+    (event.readAt !== null || event.dismissedAt !== null) &&
+    delivery.sendStartedAt === null
+  )
+    return { error: 'notification_already_seen', email: null };
   return delivery.channel === 'email'
     ? await recipientEmail(tx, delivery, event)
     : { error: null, email: null };
@@ -657,7 +743,10 @@ async function markPreflightUnavailable(
   draining: boolean,
   now: Date,
 ) {
-  let status = 'unavailable';
+  let status =
+    error === 'notification_email_limit' || error === 'notification_already_seen'
+      ? 'skipped'
+      : 'unavailable';
   if (draining) status = 'failed';
   else if (delivery.channel === 'email' && delivery.sendStartedAt !== null) status = 'ambiguous';
   await tx
@@ -750,6 +839,20 @@ async function preflight(
     if (current.channel !== 'email') {
       const validated = notificationProviderPayloadSchema.parse(payload);
       absoluteNotificationUrl(validated.externalUrl ?? validated.url);
+    }
+    if (
+      current.channel === 'email' &&
+      current.userId !== null &&
+      !(await reserveNotificationEmail(
+        tx,
+        current.userId,
+        `notification/${current.id}`,
+        now,
+        emailEnabledByDefault(content.event?.type ?? ''),
+      ))
+    ) {
+      await markPreflightUnavailable(tx, current, 'notification_email_limit', false, now);
+      return null;
     }
     const started = await recordProviderStart(tx, current, recipient.email, now);
     return started === undefined
@@ -980,7 +1083,7 @@ async function deliverEmail(
         'Content-Type': 'application/json',
         'Idempotency-Key': prepared.delivery.providerRequestId ?? '',
       },
-      body: JSON.stringify(prepared.email),
+      body: JSON.stringify(notificationEmailPayloadSchema.parse(prepared.email)),
       signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok) {

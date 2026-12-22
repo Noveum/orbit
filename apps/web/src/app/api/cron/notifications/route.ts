@@ -3,6 +3,7 @@ import {
   deliverPendingNotificationEmails,
   deliverPendingSlackChannels,
   deliverPendingSlackDms,
+  deliverWeeklyReports,
 } from '@orbit/core';
 import { db } from '@orbit/db';
 import {
@@ -10,6 +11,7 @@ import {
   reconcilePendingGithubWork,
   wakeDueNotificationConversations,
 } from '@orbit/services';
+import { emailConfigured } from '@orbit/shared/utils';
 import { publish } from '@/lib/api/publish.ts';
 import { githubAppConfig } from '@/lib/env.ts';
 import { slackIntegrationEnabled } from '@/lib/integrations/slack-capability.ts';
@@ -50,7 +52,7 @@ export async function GET(request: Request): Promise<Response> {
   const github = githubAppConfig();
   const githubConfigured = github.appId.length > 0 && github.privateKey.length > 0;
   const providersEnabled = process.env['NOTIFICATION_PROVIDERS_PAUSED'] !== 'true';
-  const [githubResult, slackDms, slackChannels, emails, snoozes] = await Promise.all([
+  const [githubResult, slackDms, slackChannels, emails, weekly, snoozes] = await Promise.all([
     githubConfigured
       ? reconcilePendingGithubWork(db, {
           appId: github.appId,
@@ -67,6 +69,9 @@ export async function GET(request: Request): Promise<Response> {
     providersEnabled && process.env['RESEND_API_KEY'] && process.env['EMAIL_FROM']
       ? deliverPendingNotificationEmails(db, 100)
       : Promise.resolve(0),
+    providersEnabled && emailConfigured(process.env)
+      ? deliverWeeklyReports()
+      : Promise.resolve({ delivered: 0, failed: 0 }),
     wakeDueNotificationConversations(db, { limit: 100 }),
   ]);
   const { actions: githubActions, ...githubCounts } = githubResult;
@@ -77,8 +82,9 @@ export async function GET(request: Request): Promise<Response> {
   });
   await publish([...githubActions, ...wakeActions]);
   return Response.json({
-    delivered: slackDms + slackChannels + emails,
+    delivered: slackDms + slackChannels + emails + weekly.delivered,
     providers: { slackDms, slackChannels, emails },
+    weekly,
     snoozes: { woken: snoozes.woken, stale: snoozes.stale },
     github: { configured: githubConfigured, ...githubCounts },
   });

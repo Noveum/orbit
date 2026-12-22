@@ -1704,6 +1704,19 @@ describe('inbox reads and writes', () => {
 describe('defaultPreferences', () => {
   it('produces the full channel by type matrix', () => {
     const matrix = defaultPreferences();
+    expect(matrix).toContainEqual({
+      channel: 'email',
+      type: 'issue_status_changed',
+      enabled: false,
+    });
+    for (const type of [
+      'mention',
+      'comment_created',
+      'comment_replied',
+      'issue_assigned',
+      'pr_review_requested',
+    ] as const)
+      expect(matrix).toContainEqual({ channel: 'email', type, enabled: true });
     expect(matrix).toHaveLength(NOTIFICATION_CHANNELS.length * NOTIFICATION_TYPES.length);
     expect(new Set(matrix.map((entry) => entry.channel)).size).toBe(NOTIFICATION_CHANNELS.length);
     expect(
@@ -1713,7 +1726,7 @@ describe('defaultPreferences', () => {
     ).toBe(true);
     expect(
       matrix
-        .filter((entry) => entry.channel !== 'slack' && entry.channel !== 'slack_dm')
+        .filter((entry) => entry.channel === 'inbox' || entry.channel === 'push')
         .every((entry) => entry.enabled),
     ).toBe(true);
   });

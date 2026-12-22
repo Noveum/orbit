@@ -61,6 +61,16 @@ describe('pace', () => {
     expect(neededPace(7, burn)).toBeCloseTo(7 / 3, 5);
   });
 
+  test('keeps the sprint pace unavailable until a working day has observed data', () => {
+    expect(
+      actualPace([
+        point('2026-08-14', 1, { available: false }),
+        point('2026-08-15', null, { completed: 4 }),
+        point('2026-08-17', 2, { future: true }),
+      ]),
+    ).toBeNull();
+  });
+
   test('actual pace divides completed by working days elapsed since sprint start, not since capture began', () => {
     const burn = [
       point('2026-08-11', 1, { available: false }),

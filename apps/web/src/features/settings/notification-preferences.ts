@@ -1,7 +1,8 @@
 import { and, db, eq, schema } from '@orbit/db';
 import type { NotificationSettings } from '@orbit/services/notifications';
-import { DEFAULT_SETTINGS } from '@orbit/services/notifications';
+import { DEFAULT_SETTINGS, isChannelEnabled, preferenceIndex } from '@orbit/services/notifications';
 import { hasSlackBotToken } from '@orbit/services/slack/credentials';
+import { NOTIFICATION_CHANNELS, NOTIFICATION_TYPES } from '@orbit/shared/constants';
 import { randomUUIDv7 } from '@orbit/shared/utils';
 import { notificationPreferencesUpdateSchema } from '@orbit/shared/validators';
 import { z } from 'zod';
@@ -85,13 +86,15 @@ export async function loadNotificationPreferences(
     }
   }
 
+  const preferences = preferenceIndex(rows);
   return {
-    disabledKeys: rows
-      .filter(
-        (row) =>
-          row.channel !== 'slack' && (slackEnabled || row.channel !== 'slack_dm') && !row.enabled,
-      )
-      .map((row) => `${row.channel}:${row.type}`),
+    disabledKeys: NOTIFICATION_CHANNELS.filter(
+      (channel) => channel !== 'slack' && (slackEnabled || channel !== 'slack_dm'),
+    ).flatMap((channel) =>
+      NOTIFICATION_TYPES.filter(
+        (type) => !isChannelEnabled(preferences, userId, channel, type),
+      ).map((type) => `${channel}:${type}`),
+    ),
     settings: setting ?? DEFAULT_SETTINGS,
     slackDm,
   };

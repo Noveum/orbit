@@ -168,6 +168,18 @@ export function DisplayMenu({
         >
           Show sub-issues
         </DropdownMenuCheckboxItem>
+        {config.groupBy === 'state' && config.orderBy === 'manual' ? (
+          <DropdownMenuCheckboxItem
+            checked={config.display.sortDoneByCompleted}
+            data-testid="toggle-done-by-completed"
+            onSelect={(event) => {
+              event.preventDefault();
+              setDisplay({ sortDoneByCompleted: !config.display.sortDoneByCompleted });
+            }}
+          >
+            Sort done by completion date
+          </DropdownMenuCheckboxItem>
+        ) : null}
         {capability.showEmptyGroups ? (
           <DropdownMenuCheckboxItem
             checked={config.display.showEmptyGroups ?? false}

@@ -16,6 +16,7 @@ export default async function NotificationSettingsPage() {
         </p>
       </div>
       <NotificationChannels
+        digestEnabled={state.settings.digestEnabled}
         disabledKeys={state.disabledKeys}
         quietHoursEnabled={state.settings.quietHoursEnabled}
         quietHoursStart={state.settings.quietHoursStart}

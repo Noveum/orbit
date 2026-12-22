@@ -11,7 +11,7 @@ import { permissionsFor } from '@orbit/shared/policy';
 import { Columns3, List, SearchX } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useMemo } from 'react';
+import { type RefObject, useMemo, useRef } from 'react';
 import { Button } from '@/components/ui/button.tsx';
 import { EmptyState } from '@/components/ui/empty-state.tsx';
 import { FilterBar } from '@/features/filters/filter-bar.tsx';
@@ -65,6 +65,7 @@ export function TeamView({ teamKey, layout }: TeamViewProps) {
     issues.error instanceof ApiError &&
     (issues.error.status === 401 || issues.error.status === 403);
   const model = useIssueViewModel({ teamId, config, issues: rows });
+  const boardScrollLeft = useRef(0);
   const boardVisibility = useBoardVisibilityHold(
     JSON.stringify([teamId, layout, boardVisibilityConfig(config), workspace.role]),
     model.shownCount === 0,
@@ -154,6 +155,7 @@ export function TeamView({ teamKey, layout }: TeamViewProps) {
         onClearLastFilter={() => setConfig({ ...config, filter: dropLastCondition(config.filter) })}
         keepBoardMounted={boardVisibility.held}
         onVisibilityActivityStart={boardVisibility.start}
+        boardScrollLeft={boardScrollLeft}
       />
 
       <HiddenFooter
@@ -200,6 +202,7 @@ interface TeamContentProps {
   readonly onClearLastFilter: () => void;
   readonly keepBoardMounted: boolean;
   readonly onVisibilityActivityStart: () => () => void;
+  readonly boardScrollLeft: RefObject<number>;
 }
 
 function TeamContent({
@@ -221,6 +224,7 @@ function TeamContent({
   onClearLastFilter,
   keepBoardMounted,
   onVisibilityActivityStart,
+  boardScrollLeft,
 }: TeamContentProps) {
   if (failed)
     return <LoadFailed subject="these issues" onRetry={onRetry} testId="retry-team-issues" />;
@@ -274,6 +278,7 @@ function TeamContent({
         onLoadMore={onLoadMore}
         filtered={filtered}
         onVisibilityActivityStart={onVisibilityActivityStart}
+        scrollLeftMemory={boardScrollLeft}
         columnSource={
           columnParamFor(config.groupBy) === null
             ? undefined

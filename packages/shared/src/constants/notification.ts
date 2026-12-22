@@ -27,6 +27,34 @@ export const NOTIFICATION_TYPES = [
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
+export const NOTIFICATION_EMAIL_LIMIT = 5;
+export const ROUTINE_EMAIL_LIMIT = 3;
+
+export const DEFAULT_EMAIL_TYPES = [
+  'issue_assigned',
+  'issue_unassigned',
+  'issue_priority_changed',
+  'comment_created',
+  'comment_replied',
+  'mention',
+  'doc_access_requested',
+  'doc_access_granted',
+  'project_update',
+  'reminder_due',
+  'pr_review_requested',
+  'pr_comment',
+  'pr_review_submitted',
+  'pr_approved',
+  'pr_merged',
+  'pr_closed',
+  'pr_checks_failed',
+] as const satisfies readonly NotificationType[];
+
+const defaultEmailTypes: ReadonlySet<string> = new Set(DEFAULT_EMAIL_TYPES);
+export function emailEnabledByDefault(type: string): boolean {
+  return defaultEmailTypes.has(type);
+}
+
 export const PULL_REQUEST_NOTIFICATION_TYPES = [
   'pr_review_requested',
   'pr_comment',
@@ -90,3 +118,31 @@ export const NOTIFICATION_AUDIENCE_BY_REASON = {
   access_granted: 'personal',
   manual: 'broadcast',
 } as const satisfies Record<NotificationReason, NotificationAudience>;
+
+export const NOTIFICATION_TYPE_LABELS: Record<NotificationType, string> = {
+  issue_assigned: 'Issue assigned',
+  issue_unassigned: 'Issue unassigned',
+  issue_status_changed: 'Status changed',
+  issue_priority_changed: 'Priority changed',
+  triage_added: 'Added to triage',
+  mention: 'Mention',
+  comment_created: 'New comment',
+  comment_replied: 'Reply to your comment',
+  reaction: 'Reaction',
+  document_changed: 'Document changed',
+  doc_access_requested: 'Document access requested',
+  doc_access_granted: 'Document access granted',
+  project_update: 'Project update',
+  project_stale: 'Project stale',
+  reminder_due: 'Reminder due',
+  subscription_activity: 'Activity you follow',
+  invite_accepted: 'Invite accepted',
+  member_joined: 'Member joined',
+  pr_review_requested: 'Review requested',
+  pr_comment: 'Pull request comment',
+  pr_review_submitted: 'Review submitted',
+  pr_approved: 'Pull request approved',
+  pr_merged: 'Pull request merged',
+  pr_closed: 'Pull request closed',
+  pr_checks_failed: 'Checks failed',
+};

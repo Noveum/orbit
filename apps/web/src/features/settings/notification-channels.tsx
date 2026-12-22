@@ -1,7 +1,9 @@
 'use client';
 
 import {
+  emailEnabledByDefault,
   NOTIFICATION_CHANNELS,
+  NOTIFICATION_EMAIL_LIMIT,
   NOTIFICATION_TYPES,
   type NotificationChannel,
   type NotificationType,
@@ -95,6 +97,7 @@ export interface NotificationChannelsProps {
   readonly urgentBypassEnabled: boolean;
   readonly slackDm: SlackDmAvailability;
   readonly emailEnabled?: boolean;
+  readonly digestEnabled?: boolean;
 }
 
 export function NotificationChannels(props: NotificationChannelsProps) {
@@ -102,13 +105,14 @@ export function NotificationChannels(props: NotificationChannelsProps) {
     props.slackDm === 'disabled' ? NON_SLACK_NOTIFICATION_CHANNELS : SLACK_DM_NOTIFICATION_CHANNELS;
   const [disabled, setDisabled] = useState<ReadonlySet<string>>(() => new Set(props.disabledKeys));
   const [openChannel, setOpenChannel] = useState<NotificationChannel | null>(null);
+  const [digestEnabled, setDigestEnabled] = useState(props.digestEnabled ?? true);
   const [quietHoursEnabled, setQuietHoursEnabled] = useState(props.quietHoursEnabled);
   const [quietHoursStart, setQuietHoursStart] = useState(props.quietHoursStart);
   const [quietHoursEnd, setQuietHoursEnd] = useState(props.quietHoursEnd);
   const [urgentBypassEnabled, setUrgentBypassEnabled] = useState(props.urgentBypassEnabled);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState<string | false>(false);
   const panelId = useId();
   const remembered = useRef(new Map<NotificationChannel, ReadonlySet<string>>());
   const editRevision = useRef(0);
@@ -170,8 +174,10 @@ export function NotificationChannels(props: NotificationChannelsProps) {
     const previous = remembered.current.get(channel);
     remembered.current.delete(channel);
     apply((next) => {
-      for (const key of keys) {
-        if (previous?.has(key) === true) continue;
+      for (const type of NOTIFICATION_TYPES) {
+        const key = channelTypeKey(channel, type);
+        if (previous ? previous.has(key) : channel === 'email' && !emailEnabledByDefault(type))
+          continue;
         next.delete(key);
       }
     });
@@ -191,6 +197,35 @@ export function NotificationChannels(props: NotificationChannelsProps) {
         else next.add(key);
       }
     });
+  }
+
+  async function unsubscribe() {
+    setPending(true);
+    setError(null);
+    setSaved(false);
+    try {
+      await apiRequest('/api/notifications/preferences', {
+        method: 'PUT',
+        body: {
+          digestEnabled: false,
+          preferences: NOTIFICATION_TYPES.map((type) => ({
+            type,
+            channel: 'email',
+            enabled: false,
+          })),
+        },
+      });
+      apply((next) => {
+        for (const key of channelKeys('email')) next.add(key);
+      });
+      remembered.current.delete('email');
+      setDigestEnabled(false);
+      setSaved('Unsubscribed from activity and weekly emails.');
+    } catch (caught) {
+      setError(messageOf(caught));
+    } finally {
+      setPending(false);
+    }
   }
 
   async function save(): Promise<void> {
@@ -213,13 +248,14 @@ export function NotificationChannels(props: NotificationChannelsProps) {
         method: 'PUT',
         body: {
           preferences,
+          digestEnabled,
           quietHoursEnabled,
           quietHoursStart,
           quietHoursEnd,
           urgentBypassEnabled,
         },
       });
-      if (editRevision.current === revision) setSaved(true);
+      if (editRevision.current === revision) setSaved('Notification preferences saved.');
     } catch (caught) {
       setError(messageOf(caught));
     } finally {
@@ -261,7 +297,7 @@ export function NotificationChannels(props: NotificationChannelsProps) {
                   Customize
                   <ChevronRight
                     className={cn(
-                      'size-3.5 transition-transform duration-[var(--duration-fast)] ease-[var(--ease-out-orbit)] motion-reduce:transition-none',
+                      'ml-1 shrink-0 size-3.5 transition-transform duration-[var(--duration-fast)] ease-[var(--ease-out-orbit)] motion-reduce:transition-none',
                       open && 'rotate-90',
                     )}
                     aria-hidden="true"
@@ -341,6 +377,29 @@ export function NotificationChannels(props: NotificationChannelsProps) {
         })}
       </div>
 
+      <div
+        id="email-subscriptions"
+        className="flex scroll-mt-6 flex-col items-start gap-2 rounded-lg border border-border bg-surface p-4"
+      >
+        <span className="font-medium text-dense text-text">Email subscriptions</span>
+        <p className="text-muted text-xs">
+          Orbit sends up to {NOTIFICATION_EMAIL_LIMIT} activity emails per rolling 24 hours across
+          your workspaces, including weekly reports. Comments, mentions and major changes are on by
+          default. Enable status changes under Customize Email.
+        </p>
+        <p className="text-muted text-xs">
+          Turn off the weekly report below and save, or unsubscribe from all activity and weekly
+          emails now. Account access and invitations are delivered separately.
+        </p>
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={pending || (!digestEnabled && enabledTypeCount(disabled, 'email') === 0)}
+          onClick={unsubscribe}
+        >
+          Unsubscribe from notification emails
+        </Button>
+      </div>
       {props.slackDm === 'disabled' ? null : (
         <p className="text-muted text-xs">
           These Slack preferences control your personal DMs. Shared channel updates are managed by
@@ -350,6 +409,25 @@ export function NotificationChannels(props: NotificationChannelsProps) {
       )}
 
       <div className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4">
+        <label
+          htmlFor="weekly-report"
+          className="flex items-center justify-between gap-3 border-border border-b pb-3"
+        >
+          <span className="flex flex-col">
+            <span className="font-medium text-dense text-text">Weekly email report</span>
+            <span className="text-muted text-xs">
+              Monday’s completed work, points, open estimates, sprint progress and upcoming
+              assignments.
+            </span>
+          </span>
+          <Switch
+            id="weekly-report"
+            checked={digestEnabled}
+            disabled={props.emailEnabled === false}
+            onCheckedChange={edit(setDigestEnabled)}
+            aria-label="Weekly email report"
+          />
+        </label>
         <label htmlFor="quiet-hours" className="flex items-center justify-between gap-3">
           <span className="flex flex-col">
             <span className="font-medium text-dense text-text">Quiet hours</span>
@@ -420,7 +498,7 @@ export function NotificationChannels(props: NotificationChannelsProps) {
       )}
       {saved ? (
         <p role="status" className="text-success text-xs">
-          Notification preferences saved.
+          {saved}
         </p>
       ) : null}
 
