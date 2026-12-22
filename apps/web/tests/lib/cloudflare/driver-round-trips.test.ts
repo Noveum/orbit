@@ -12,12 +12,13 @@ const driverRoot = path.dirname(require.resolve('postgres/package.json'));
 const connectionModule = path.join(driverRoot, 'src/connection.js');
 
 const looseGuard =
-  "if (!oids[i] && values[i] !== null && !(typeof values[i] === 'number' && isFinite(values[i])))";
+  "if (!oids[i] && values[i] !== null && !(seen && typeof values[i] === 'number' && isFinite(values[i])))";
 
 type BindsBeforeDescription = (
   oids: number[],
   values: unknown[],
   options: { fetch_types?: boolean },
+  seen?: number[],
 ) => boolean;
 
 function bindsBeforeDescription(guard: string): BindsBeforeDescription {
@@ -25,6 +26,7 @@ function bindsBeforeDescription(guard: string): BindsBeforeDescription {
     'oids',
     'values',
     'options',
+    'seen',
     `for (let i = 0; i < oids.length; i++) { ${guard} return false } return true`,
   ) as BindsBeforeDescription;
 }
@@ -43,11 +45,20 @@ describe('the single round trip rewrite of the Postgres driver', () => {
     expect(rewritten([0], ['a'], { fetch_types: false })).toBe(true);
     expect(rewritten([0], ['a'], { fetch_types: true })).toBe(false);
     expect(rewritten([0], ['a'], {})).toBe(false);
-    expect(rewritten([0, 0], ['a', 3], { fetch_types: false })).toBe(true);
     expect(rewritten([0], [new Date(0)], { fetch_types: false })).toBe(false);
     expect(rewritten([0], [['a']], { fetch_types: false })).toBe(false);
     expect(rewritten([0], [true], { fetch_types: false })).toBe(false);
     expect(rewritten([0], [null], { fetch_types: true })).toBe(true);
+  });
+
+  it('waits for unknown numeric types even alongside a string', () => {
+    const rewritten = bindsBeforeDescription(sendParametersWithoutDescribing(looseGuard));
+    const options = { fetch_types: false };
+    expect(rewritten([0], [3], options)).toBe(false);
+    expect(rewritten([0, 0], ['a', 3], options)).toBe(false);
+    expect(rewritten([0, 0], ['a', 3], options, [25, 23])).toBe(true);
+    expect(rewritten([0], [Number.POSITIVE_INFINITY], options, [23])).toBe(false);
+    expect(rewritten([23], [3], options)).toBe(true);
   });
 
   it('refuses a driver whose describe decision it does not recognise', () => {
