@@ -29,7 +29,7 @@ class UpgradeError extends Error {}
 function docker(
   args: string[],
   allowFailure = false,
-): { code: number; stdout: string; stderr: string } {
+): { code: number | null; stdout: string; stderr: string } {
   const result = Bun.spawnSync(['docker', ...args], { stdout: 'pipe', stderr: 'pipe' });
   const outcome = {
     code: result.exitCode,

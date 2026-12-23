@@ -44,10 +44,7 @@ export type GithubRecoveryProviderFailure =
   | 'github_installation_suspended'
   | 'github_recovery_expired';
 export type GithubRecoveryProviderOperation =
-  | 'installation'
-  | 'installation token'
-  | 'repository'
-  | 'pull request';
+  'installation' | 'installation token' | 'repository' | 'pull request';
 
 export class GithubRecoveryProviderError extends DomainError {
   constructor(

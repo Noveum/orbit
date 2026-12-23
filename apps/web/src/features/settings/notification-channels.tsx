@@ -24,11 +24,7 @@ import {
 } from './notification-groups.ts';
 
 export type SlackDmAvailability =
-  | 'available'
-  | 'disabled'
-  | 'unmapped'
-  | 'reauthorize'
-  | 'unavailable';
+  'available' | 'disabled' | 'unmapped' | 'reauthorize' | 'unavailable';
 
 export function channelTypeKey(channel: string, type: string): string {
   return `${channel}:${type}`;
