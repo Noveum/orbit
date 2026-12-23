@@ -1,8 +1,10 @@
 import type { ExecutionContext, ScheduledController } from '@cloudflare/workers-types/index.ts';
 import { withRequestScopedDatabase } from '@orbit/db';
+import { withDatabaseLogBoundary } from '@orbit/shared/utils';
 import app from 'vinext/server/fetch-handler';
 import { withEdgeClientAddress } from '../src/lib/cloudflare/client-address.ts';
 import { runCronJobs } from '../src/lib/cloudflare/cron-schedule.ts';
+import { redactDatabaseLogs } from '../src/lib/database-log-redaction.ts';
 import { realtimeHub, type WorkerBindings } from './bindings.ts';
 import { connectWorkerRuntime } from './runtime.ts';
 
@@ -12,6 +14,7 @@ export { RealtimeHubObject } from './realtime-hub.ts';
 
 const REALTIME_PATH = '/api/ws';
 
+redactDatabaseLogs();
 connectWorkerRuntime();
 
 function serve(
@@ -19,7 +22,9 @@ function serve(
   bindings: WorkerBindings,
   context: ExecutionContext,
 ): Promise<Response> {
-  return withRequestScopedDatabase(() => app.fetch(request, bindings, context));
+  return withDatabaseLogBoundary(() =>
+    withRequestScopedDatabase(() => app.fetch(request, bindings, context)),
+  );
 }
 
 function publicOrigin(): string {

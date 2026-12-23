@@ -4,6 +4,12 @@ import type { ExecutionContext, ScheduledController } from '@cloudflare/workers-
 import type { WorkerBindings } from '../../../worker/bindings.ts';
 
 const calls: string[] = [];
+const logs: unknown[][] = [];
+console.error = (...values: unknown[]) => logs.push(values);
+const failure = Object.assign(new Error('Failed query: select 1 params: SyntheticToken'), {
+  code: '42P01',
+});
+let failing = false;
 const record = (source: string, request: Request) => {
   assert.equal(request.url, 'https://cron.example/api/cron/prune');
   assert.equal(request.headers.get('authorization'), 'Bearer fixture-secret');
@@ -14,7 +20,9 @@ const record = (source: string, request: Request) => {
 mock.module('cloudflare:workers', () => ({ DurableObject: class {}, env: {} }));
 mock.module('../../../worker/runtime.ts', () => ({ connectWorkerRuntime: () => undefined }));
 mock.module('vinext/server/fetch-handler', () => ({
-  default: { fetch: (request: Request) => record('local', request) },
+  default: {
+    fetch: (request: Request) => (failing ? Promise.reject(failure) : record('local', request)),
+  },
 }));
 
 process.env['DATABASE_URL'] = 'postgres://fixture:fixture@127.0.0.1:1/fixture_test';
@@ -37,3 +45,17 @@ const placed = {
 await worker.scheduled(controller, local, context);
 await worker.scheduled(controller, placed, context);
 assert.deepEqual(calls, ['local', 'placed']);
+
+failing = true;
+await assert.rejects(worker.fetch(new Request('https://cron.example/my-issues'), local, context), {
+  name: 'DatabaseError',
+  message: 'Database query failed.',
+  code: '42P01',
+});
+console.error('[vinext] Route handler error:', failure);
+assert.deepEqual(logs, [
+  [
+    '[vinext] Route handler error:',
+    { error: 'Database query failed.', errorName: 'DatabaseError', errorCode: '42P01' },
+  ],
+]);

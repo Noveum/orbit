@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { createDatabaseScope } from '@orbit/db';
+import { withDatabaseLogBoundary } from '@orbit/shared/utils';
 import { performDeferredWork } from '../src/lib/background/perform.ts';
 import { deferredWorkSchema } from '../src/lib/background/work.ts';
 import { DeferredWorkSlot } from '../src/lib/cloudflare/deferred-work-slot.ts';
@@ -23,6 +24,8 @@ export class DeferredWorkObject extends DurableObject<WorkerBindings> {
   }
 
   async alarm(): Promise<void> {
-    await createDatabaseScope()(() => this.slot().run(performDeferredWork));
+    await withDatabaseLogBoundary(() =>
+      createDatabaseScope()(() => this.slot().run(performDeferredWork)),
+    );
   }
 }

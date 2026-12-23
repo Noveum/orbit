@@ -59,9 +59,16 @@ describe('deferred work', () => {
   it('logs a failure instead of rejecting, because nothing awaits background work', async () => {
     const logged = spyOn(console, 'error').mockImplementation(() => undefined);
     await expect(
-      runDeferredWork(BACKFILL, () => Promise.reject(new Error('GitHub is down'))),
+      runDeferredWork(BACKFILL, () =>
+        Promise.reject(new Error('Failed query: select 1 params: SyntheticToken')),
+      ),
     ).resolves.toBeUndefined();
-    expect(logged).toHaveBeenCalledTimes(1);
+    expect(logged.mock.calls).toEqual([
+      [
+        'Background work pull-request-backfill:org_1 failed.',
+        { error: 'Database query failed.', errorName: 'DatabaseError' },
+      ],
+    ]);
     logged.mockRestore();
   });
 

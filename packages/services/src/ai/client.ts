@@ -1,6 +1,6 @@
 import { and, db, eq, schema } from '@orbit/db';
 import { DomainError } from '@orbit/shared/errors';
-import { randomUUIDv7 } from '@orbit/shared/utils';
+import { randomUUIDv7, safeErrorFields } from '@orbit/shared/utils';
 import {
   aiProviderConfigSchema,
   anthropicMessagesResponseSchema,
@@ -399,7 +399,7 @@ async function recordUsageIfApplicable(
       totalTokens: usage?.totalTokens ?? null,
     });
   } catch (error) {
-    console.error('Failed to log AI token usage telemetry:', error);
+    console.error('Failed to log AI token usage telemetry:', safeErrorFields(error));
     return;
   }
 }
