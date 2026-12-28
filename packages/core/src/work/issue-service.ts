@@ -12,12 +12,19 @@ import {
   REBALANCE_THRESHOLD,
   SORT_ORDER_STEP,
 } from '@orbit/shared/constants';
-import { conflict, DomainError, notFound, validationFailed } from '@orbit/shared/errors';
+import { conflict, DomainError, forbidden, notFound, validationFailed } from '@orbit/shared/errors';
 import type { Actor, SyncAction } from '@orbit/shared/events';
 import { scopes } from '@orbit/shared/events';
 import { UNSET_FILTER_VALUE } from '@orbit/shared/filters';
-import type { Principal } from '@orbit/shared/policy';
-import { assertCan, assertInTeam, isInTeam, teamScope } from '@orbit/shared/policy';
+import type { Permission, Principal } from '@orbit/shared/policy';
+import {
+  assertCan,
+  assertInTeam,
+  can,
+  canSetIssueStatus,
+  isInTeam,
+  teamScope,
+} from '@orbit/shared/policy';
 import {
   issueIdentifier,
   issueUrl,
@@ -1489,6 +1496,7 @@ async function pendingUpdateFor(context: UpdateContext, current: IssueRow): Prom
     if (state === null || state.teamId !== current.teamId) {
       throw validationFailed('That status belongs to another team.');
     }
+    assertIssueStatusTransition(principal, current.stateId, state.id, state.category);
     Object.assign(values, applyStateTimestamps(current, state.category, now));
   }
   await assertMemberOfWorkspace(tx, principal.organizationId, values.assigneeId);
@@ -1504,6 +1512,17 @@ async function pendingUpdateFor(context: UpdateContext, current: IssueRow): Prom
     await assertLabelsUsable(tx, principal.organizationId, current.teamId, parsed.labelIds);
   }
   return { current, values, changes, reviewerIds };
+}
+
+function assertIssueStatusTransition(
+  principal: Principal,
+  currentStateId: string,
+  nextStateId: string,
+  nextCategory: string,
+): void {
+  if (nextStateId !== currentStateId && !canSetIssueStatus(principal.role, nextCategory)) {
+    throw forbidden('Only admins can complete tasks.');
+  }
 }
 
 async function replaceChangedReviewers(
@@ -1845,6 +1864,28 @@ async function applyIssueUpdate(
   return requireRow(result, 'That issue does not exist.');
 }
 
+function issueUpdatePermission(
+  principal: Principal,
+  parsed: ReturnType<typeof issueUpdateSchema.parse>,
+): Permission {
+  if (parsed.title !== undefined || parsed.description !== undefined) {
+    assertCan(principal, 'issue:content:update');
+  }
+  if (parsed.parentId !== undefined && parsed.parentId !== null) {
+    assertCan(principal, 'issue:create');
+  }
+  if (can(principal, 'issue:update')) return 'issue:update';
+
+  const fields = Object.keys(parsed).filter((field) => field !== 'expected');
+  if (fields.length === 1 && fields[0] === 'stateId') {
+    assertCan(principal, 'issue:status:update');
+    return 'issue:status:update';
+  }
+
+  assertCan(principal, 'issue:update');
+  return 'issue:update';
+}
+
 export async function updateIssue(
   principal: Principal,
   issueId: string,
@@ -1852,9 +1893,9 @@ export async function updateIssue(
   database: Database = db,
   writeContext?: AgentIssueWriteContext,
 ): Promise<UpdatedIssue> {
-  assertCan(principal, 'issue:update');
   const parsed = issueUpdateSchema.parse(patch);
-  const transact = issueWriteTransactionFor(principal, 'issue:update', writeContext, database);
+  const permission = issueUpdatePermission(principal, parsed);
+  const transact = issueWriteTransactionFor(principal, permission, writeContext, database);
   return await transact(async (tx, principal) => applyIssueUpdate(tx, principal, issueId, parsed));
 }
 
@@ -2218,10 +2259,23 @@ export async function moveIssue(
   input: unknown,
   writeContext?: AgentIssueWriteContext,
 ): Promise<MovedIssue> {
-  assertCan(principal, 'issue:update');
   const parsed = issueMoveSchema.parse(input);
+  const statusOnly =
+    parsed.stateId !== undefined &&
+    parsed.teamId === undefined &&
+    parsed.cycleId === undefined &&
+    parsed.projectId === undefined &&
+    parsed.milestoneId === undefined &&
+    parsed.assigneeId === undefined &&
+    parsed.assigneeAgentId === undefined &&
+    parsed.priority === undefined &&
+    parsed.beforeId === null &&
+    parsed.afterId === null;
+  let permission: Permission = 'issue:update';
+  if (statusOnly && !can(principal, 'issue:update')) permission = 'issue:status:update';
+  assertCan(principal, permission);
 
-  const transact = issueWriteTransactionFor(principal, 'issue:update', writeContext);
+  const transact = issueWriteTransactionFor(principal, permission, writeContext);
   return await transact(async (tx, principal) => {
     const locked = await lockMoveIssues(tx, principal, issueId, parsed);
     const current = requireRow(locked.get(issueId), 'That issue does not exist.');
@@ -2234,6 +2288,7 @@ export async function moveIssue(
         ? await stateOf(tx, current.stateId)
         : await stateOf(tx, parsed.stateId);
     if (state.teamId !== teamId) throw validationFailed('That status belongs to another team.');
+    assertIssueStatusTransition(principal, current.stateId, state.id, state.category);
 
     const changingTeam = teamId !== current.teamId;
     if (changingTeam) {
@@ -2392,10 +2447,10 @@ export async function bulkUpdateIssues(
   input: unknown,
   writeContext?: AgentIssueWriteContext,
 ): Promise<{ issues: IssueReadRow[]; actions: SyncAction[] }> {
-  assertCan(principal, 'issue:update');
   const parsed = issueBulkUpdateSchema.parse(input);
+  const permission = issueUpdatePermission(principal, parsed.patch);
 
-  const transact = issueWriteTransactionFor(principal, 'issue:update', writeContext);
+  const transact = issueWriteTransactionFor(principal, permission, writeContext);
   return await transact(async (tx, principal) => {
     const results = await applyIssueUpdates(
       tx,

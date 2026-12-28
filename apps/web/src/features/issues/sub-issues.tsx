@@ -1,5 +1,6 @@
 'use client';
 
+import { permissionsFor } from '@orbit/shared/policy';
 import { Plus } from 'lucide-react';
 import Link from 'next/link';
 import { type FormEvent, useState } from 'react';
@@ -39,6 +40,7 @@ export function SubIssues({ issue, subIssues }: SubIssuesProps) {
   const workspace = useWorkspace();
   const create = useCreateIssue(issue.teamId);
   const update = useUpdateIssue();
+  const canManageSubIssues = permissionsFor(workspace.role).includes('issue:create');
   const [title, setTitle] = useState('');
   const [adding, setAdding] = useState(false);
   const [linking, setLinking] = useState(false);
@@ -59,29 +61,31 @@ export function SubIssues({ issue, subIssues }: SubIssuesProps) {
     <section className="flex flex-col gap-1" data-testid="sub-issues">
       <div className="flex items-center gap-2">
         <h2 className="text-2xs text-faint uppercase tracking-wide">Sub issues</h2>
-        <div className="ml-auto flex items-center gap-1">
-          <IssuePicker
-            open={linking}
-            onOpenChange={setLinking}
-            excludedIds={[issue.id, ...subIssues.map((child) => child.id)]}
-            testId="sub-issue-picker"
-            placeholder="Search for an existing issue"
-            onPick={(picked) => update.mutate({ issue: picked, patch: { parentId: issue.id } })}
-          >
-            <Button size="sm" variant="ghost" data-testid="link-sub-issue">
-              Link existing
+        {canManageSubIssues ? (
+          <div className="ml-auto flex items-center gap-1">
+            <IssuePicker
+              open={linking}
+              onOpenChange={setLinking}
+              excludedIds={[issue.id, ...subIssues.map((child) => child.id)]}
+              testId="sub-issue-picker"
+              placeholder="Search for an existing issue"
+              onPick={(picked) => update.mutate({ issue: picked, patch: { parentId: issue.id } })}
+            >
+              <Button size="sm" variant="ghost" data-testid="link-sub-issue">
+                Link existing
+              </Button>
+            </IssuePicker>
+            <Button
+              size="sm"
+              variant="ghost"
+              data-testid="add-sub-issue"
+              onClick={() => setAdding((open) => !open)}
+            >
+              <Plus className="size-3.5" aria-hidden="true" />
+              Add
             </Button>
-          </IssuePicker>
-          <Button
-            size="sm"
-            variant="ghost"
-            data-testid="add-sub-issue"
-            onClick={() => setAdding((open) => !open)}
-          >
-            <Plus className="size-3.5" aria-hidden="true" />
-            Add
-          </Button>
-        </div>
+          </div>
+        ) : null}
       </div>
 
       {subIssues.length === 0 ? null : (

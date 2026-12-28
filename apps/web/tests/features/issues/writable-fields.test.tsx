@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from 'bun:test';
+import type { OrgRole } from '@orbit/shared/constants';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import type { WorkspaceData } from '@/features/issues/workspace-provider.tsx';
 import { HotkeyProvider } from '@/lib/keyboard/index.ts';
@@ -20,6 +21,7 @@ mock.module('next/navigation', () => ({
 
 const patched: Record<string, unknown>[] = [];
 const created: Record<string, unknown>[] = [];
+let role: OrgRole = 'member';
 
 const issuesQuery = await import('@/lib/query/use-issues.ts');
 const workspaceProvider = await import('@/features/issues/workspace-provider.tsx');
@@ -71,6 +73,7 @@ function workspaceFixture(): WorkspaceData {
     ...({} as WorkspaceData),
     ready: true,
     userId: 'user_1',
+    role,
     teams: [{ id: 'team_1', name: 'Engineering', key: 'ENG', icon: 'e', color: '#ffffff' }],
     states: [state],
     labels: [],
@@ -88,6 +91,7 @@ function workspaceFixture(): WorkspaceData {
 beforeEach(() => {
   patched.length = 0;
   created.length = 0;
+  role = 'member';
   mock.module('@/features/issues/workspace-provider.tsx', () => ({
     ...workspaceProvider,
     useWorkspace: () => workspaceFixture(),
@@ -260,6 +264,7 @@ describe('IssueProperties parent', () => {
 
 describe('SubIssues', () => {
   it('creates a child that carries the parent id the server will enforce', async () => {
+    role = 'admin';
     render(
       <HotkeyProvider>
         <SubIssues issue={issue({ projectId: 'project_1', cycleId: 'cycle_1' })} subIssues={[]} />
@@ -283,6 +288,7 @@ describe('SubIssues', () => {
   });
 
   it('offers a way to adopt an existing issue without creating a new one', () => {
+    role = 'admin';
     render(
       <HotkeyProvider>
         <SubIssues issue={issue()} subIssues={[]} />
@@ -310,6 +316,7 @@ describe('SubIssues', () => {
 
 describe('choosing an issue from a picker', () => {
   it('sets the parent to the issue that was picked', async () => {
+    role = 'admin';
     render(
       <HotkeyProvider>
         <IssueProperties issue={issue()} />
@@ -324,6 +331,7 @@ describe('choosing an issue from a picker', () => {
   });
 
   it('makes the picked issue a child, rather than repointing the issue being viewed', async () => {
+    role = 'admin';
     render(
       <HotkeyProvider>
         <SubIssues issue={issue()} subIssues={[]} />

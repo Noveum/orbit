@@ -1,10 +1,10 @@
 import { and, asc, count, db, desc, eq, inArray, ne, schema } from '@orbit/db';
 import { isOpenCategory, type StateCategory } from '@orbit/shared/constants';
-import { conflict, validationFailed } from '@orbit/shared/errors';
+import { conflict, forbidden, validationFailed } from '@orbit/shared/errors';
 import type { Actor, SyncAction } from '@orbit/shared/events';
 import { scopes } from '@orbit/shared/events';
 import type { Principal } from '@orbit/shared/policy';
-import { assertCan, assertInTeam, teamScope } from '@orbit/shared/policy';
+import { assertCan, assertInTeam, canSetIssueStatus, teamScope } from '@orbit/shared/policy';
 import {
   workflowStateCreateSchema,
   workflowStateReorderSchema,
@@ -318,6 +318,17 @@ export async function updateWorkflowState(
       const current = await ownedState(tx, principal, stateId);
       const values = stateChanges(current, parsed);
       if (Object.keys(values).length === 0) return { state: current, actions: [] };
+      const occupants =
+        values.category === 'completed'
+          ? await issuesInState(tx, current.organizationId, current.id)
+          : [];
+      if (
+        occupants.length > 0 &&
+        values.category !== undefined &&
+        !canSetIssueStatus(principal.role, values.category)
+      ) {
+        throw forbidden('Only admins can move tasks into a completed status.');
+      }
 
       const syncId = await nextSyncId(tx);
       const actor = await principalActor(tx, principal);
@@ -332,7 +343,10 @@ export async function updateWorkflowState(
         values.category === undefined
           ? []
           : await restateIssues(tx, {
-              issues: await issuesInState(tx, current.organizationId, current.id),
+              issues:
+                values.category === 'completed'
+                  ? occupants
+                  : await issuesInState(tx, current.organizationId, current.id),
               stateId: current.id,
               category: row.category,
               syncId,
@@ -443,6 +457,9 @@ async function moveOccupants(
     params.options.moveToStateId,
     params.occupants.length,
   );
+  if (params.occupants.length > 0 && !canSetIssueStatus(params.principal.role, target.category)) {
+    throw forbidden('Only admins can move tasks into a completed status.');
+  }
   const actions = await restateIssues(tx, {
     issues: params.occupants,
     stateId: target.id,

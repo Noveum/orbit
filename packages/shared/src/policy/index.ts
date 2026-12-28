@@ -18,7 +18,9 @@ export const PERMISSIONS = [
   'issue:read',
   'standup:read',
   'issue:create',
+  'issue:status:update',
   'issue:update',
+  'issue:content:update',
   'issue:delete',
   'comment:create',
   'comment:update:own',
@@ -50,6 +52,7 @@ const GUEST_PERMISSIONS: readonly Permission[] = [
   'analytics:read',
   'issue:read',
   'standup:read',
+  'issue:status:update',
   'comment:create',
   'comment:update:own',
   'reaction:toggle',
@@ -59,7 +62,6 @@ const GUEST_PERMISSIONS: readonly Permission[] = [
 
 const CONTRIBUTOR_PERMISSIONS: readonly Permission[] = [
   ...GUEST_PERMISSIONS,
-  'issue:create',
   'issue:update',
   'attachment:upload',
   'view:manage',
@@ -67,7 +69,6 @@ const CONTRIBUTOR_PERMISSIONS: readonly Permission[] = [
 
 const MEMBER_PERMISSIONS: readonly Permission[] = [
   ...CONTRIBUTOR_PERMISSIONS,
-  'issue:delete',
   'comment:delete:any',
   'project:manage',
   'cycle:manage',
@@ -81,6 +82,9 @@ const MEMBER_PERMISSIONS: readonly Permission[] = [
 
 const ADMIN_PERMISSIONS: readonly Permission[] = [
   ...MEMBER_PERMISSIONS,
+  'issue:create',
+  'issue:content:update',
+  'issue:delete',
   'team:manage',
   'member:manage',
   'integration:manage',
@@ -118,6 +122,13 @@ export function policyRole(role: string): OrgRole {
 
 export function can(principal: Principal, permission: Permission): boolean {
   return permissionsFor(principal.role).includes(permission);
+}
+
+export function canSetIssueStatus(role: OrgRole, category: string): boolean {
+  return (
+    permissionsFor(role).includes('issue:status:update') &&
+    (role === 'admin' || category !== 'completed')
+  );
 }
 
 export function assertCan(principal: Principal, permission: Permission): void {

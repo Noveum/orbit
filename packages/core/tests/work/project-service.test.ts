@@ -882,12 +882,15 @@ describe('duplicateProject', () => {
       ownerNameSnapshot: user.name,
       clientNameSnapshot: 'Project planner',
     });
-    await createIssue(owner, {
+    const issue = await createIssue(workspace.admin, {
       teamId: workspace.teamId,
       projectId: source.id,
       title: 'Other owner task',
-      assigneeAgentId: agentId,
     });
+    await db
+      .update(schema.issue)
+      .set({ assigneeAgentId: agentId, ownerUserId: owner.userId })
+      .where(eq(schema.issue.id, issue.issue.id));
     await expect(
       duplicateProject(workspace.admin, source.id, { name: 'Unauthorized Agent copy' }),
     ).rejects.toMatchObject({ code: 'forbidden' });

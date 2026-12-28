@@ -1,6 +1,7 @@
 'use client';
 
 import { PRIORITIES } from '@orbit/shared/constants';
+import { canSetIssueStatus, permissionsFor } from '@orbit/shared/policy';
 import { Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button.tsx';
 import { dangerAction } from '@/lib/interaction.ts';
@@ -22,7 +23,8 @@ export interface BulkEditBarProps {
 export function BulkEditBar({ states, issues, onClear }: BulkEditBarProps) {
   const update = useUpdateIssue();
   const deletion = useIssueDeletion();
-  const { members } = useWorkspace();
+  const { members, role } = useWorkspace();
+  const canUpdateFields = permissionsFor(role).includes('issue:update');
   const hasAgentAssignee = issues.some(
     (issue) => resolveIssueActor(issue, 'assignee')?.type === 'agent',
   );
@@ -46,11 +48,13 @@ export function BulkEditBar({ states, issues, onClear }: BulkEditBarProps) {
 
       <PropertyMenu
         title="Status"
-        options={states.map((state) => ({
-          id: state.id,
-          label: state.name,
-          icon: <StateGlyph category={state.category} color={state.color} />,
-        }))}
+        options={states
+          .filter((state) => canSetIssueStatus(role, state.category))
+          .map((state) => ({
+            id: state.id,
+            label: state.name,
+            icon: <StateGlyph category={state.category} color={state.color} />,
+          }))}
         selected={sharedValue((issue) => issue.stateId)}
         onSelect={(stateId) => applyToAll({ stateId })}
       >
@@ -59,40 +63,44 @@ export function BulkEditBar({ states, issues, onClear }: BulkEditBarProps) {
         </Button>
       </PropertyMenu>
 
-      <PropertyMenu
-        title="Priority"
-        options={PRIORITIES.map((priority) => ({
-          id: String(priority),
-          label: priorityLabel(priority),
-          icon: <PriorityGlyph priority={priority} />,
-        }))}
-        selected={sharedValue((issue) => String(issue.priority))}
-        onSelect={(value) => applyToAll({ priority: Number(value) })}
-      >
-        <Button size="sm" variant="secondary">
-          Priority
-        </Button>
-      </PropertyMenu>
+      {canUpdateFields ? (
+        <>
+          <PropertyMenu
+            title="Priority"
+            options={PRIORITIES.map((priority) => ({
+              id: String(priority),
+              label: priorityLabel(priority),
+              icon: <PriorityGlyph priority={priority} />,
+            }))}
+            selected={sharedValue((issue) => String(issue.priority))}
+            onSelect={(value) => applyToAll({ priority: Number(value) })}
+          >
+            <Button size="sm" variant="secondary">
+              Priority
+            </Button>
+          </PropertyMenu>
 
-      <PropertyMenu
-        title="Assignee"
-        options={[
-          { id: 'none', label: 'No assignee' },
-          ...members.map((member) => ({ id: member.id, label: member.name })),
-        ]}
-        selected={
-          hasAgentAssignee
-            ? []
-            : sharedValue((issue) => resolveIssueActor(issue, 'assignee')?.id ?? null)
-        }
-        onSelect={(value) => {
-          applyToAll({ assigneeId: value === 'none' ? null : value });
-        }}
-      >
-        <Button size="sm" variant="secondary">
-          Assignee
-        </Button>
-      </PropertyMenu>
+          <PropertyMenu
+            title="Assignee"
+            options={[
+              { id: 'none', label: 'No assignee' },
+              ...members.map((member) => ({ id: member.id, label: member.name })),
+            ]}
+            selected={
+              hasAgentAssignee
+                ? []
+                : sharedValue((issue) => resolveIssueActor(issue, 'assignee')?.id ?? null)
+            }
+            onSelect={(value) => {
+              applyToAll({ assigneeId: value === 'none' ? null : value });
+            }}
+          >
+            <Button size="sm" variant="secondary">
+              Assignee
+            </Button>
+          </PropertyMenu>
+        </>
+      ) : null}
 
       <div className="ml-auto flex items-center gap-1">
         {deletion?.allowed === true ? (

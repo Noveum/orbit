@@ -26,6 +26,7 @@ interface PropertyMenuBaseProps {
   readonly onSelect: (id: string) => void;
   readonly children: ReactNode;
   readonly align?: 'start' | 'end';
+  readonly disabled?: boolean;
   readonly testId?: string;
 }
 
@@ -45,13 +46,16 @@ export function PropertyMenu({
   onSelect,
   children,
   align = 'start',
+  disabled = false,
   testId,
 }: PropertyMenuProps) {
   return (
     <DropdownMenu
       {...(open === undefined || onOpenChange === undefined ? {} : { open, onOpenChange })}
     >
-      <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
+      <DropdownMenuTrigger asChild disabled={disabled}>
+        {children}
+      </DropdownMenuTrigger>
       <DropdownMenuContent
         align={align}
         className="max-h-80 overflow-y-auto"

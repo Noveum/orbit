@@ -52,9 +52,11 @@ export function teamIssuesPath(teams: readonly Team[], teamId: string): string {
 export function IssueTitle({
   issue,
   onCommit,
+  editable = true,
 }: {
   readonly issue: Issue;
   readonly onCommit: (title: string) => void;
+  readonly editable?: boolean;
 }) {
   const [draft, setDraft] = useState(issue.title);
   const server = useRef(issue.title);
@@ -92,6 +94,7 @@ export function IssueTitle({
       ref={size}
       rows={1}
       value={draft}
+      readOnly={!editable}
       spellCheck={false}
       aria-label="Issue title"
       data-testid="issue-title"
@@ -126,10 +129,12 @@ export function IssueBody({
   issue,
   members,
   onCommit,
+  editable = true,
 }: {
   readonly issue: Issue;
   readonly members: readonly Member[];
   readonly onCommit: (description: string) => Promise<unknown>;
+  readonly editable?: boolean;
 }) {
   const { toast } = useToast();
   const [draft, setDraft] = useState(issue.description);
@@ -171,12 +176,11 @@ export function IssueBody({
       value={draft}
       onChange={setDraft}
       members={members}
+      editable={editable}
       placeholder="Add a description, markdown works."
       ariaLabel="Issue description"
       testId="issue-description"
-      onForceSave={flush}
-      onBlur={flush}
-      onUpload={upload}
+      {...(editable ? { onForceSave: flush, onBlur: flush, onUpload: upload } : {})}
       footer={
         canSaveIssueDescription(draft) ? undefined : (
           <p
@@ -203,6 +207,7 @@ export function IssueDetailView({
   const { toast } = useToast();
   const router = useRouter();
   const workspace = useWorkspace();
+  const canEditIssueContent = permissionsFor(workspace.role).includes('issue:content:update');
   const detail = useIssueDetail(identifier, known);
   const issue = detail.data?.issue;
   const redirectedIdentifier = useRef<string | null>(null);
@@ -376,6 +381,7 @@ export function IssueDetailView({
           <IssueTitle
             key={`${issue.id}:title`}
             issue={issue}
+            editable={canEditIssueContent}
             onCommit={(title) => update.mutate({ issue, patch: { title } })}
           />
 
@@ -384,6 +390,7 @@ export function IssueDetailView({
               key={`${issue.id}:body`}
               issue={issue}
               members={workspace.members}
+              editable={canEditIssueContent}
               onCommit={async (description) =>
                 await update.mutateAsync({ issue, patch: { description } })
               }

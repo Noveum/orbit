@@ -120,6 +120,7 @@ const workspace: WorkspaceData = {
   memberById: new Map(workspaceMembers.map((member) => [member.id, member])),
   openQuickCreate: () => undefined,
 };
+const workspaceStates = workspace.states;
 
 mock.module('@/features/issues/workspace-provider.tsx', () => ({
   ...workspaceProvider,
@@ -362,8 +363,54 @@ beforeEach(() => {
     role: 'admin',
     members: workspaceMembers,
     memberById: new Map(workspaceMembers.map((member) => [member.id, member])),
+    states: workspaceStates,
   });
   stubFetch();
+});
+
+describe('guest issue permissions', () => {
+  it('keeps status changes available while locking other fields and subissue creation', async () => {
+    const user = userEvent.setup();
+    Object.assign(workspace, {
+      role: 'guest',
+      states: [
+        ...workspaceStates,
+        {
+          id: 'state_started',
+          teamId: 'team_eng',
+          name: 'In Progress',
+          category: 'started',
+          color: '#5a63c8',
+          position: 2,
+        },
+        {
+          id: 'state_done',
+          teamId: 'team_eng',
+          name: 'Done',
+          category: 'completed',
+          color: '#5a63c8',
+          position: 3,
+        },
+      ],
+    });
+    render(
+      <Providers>
+        <IssueProperties issue={issue()} />
+        <SubIssues issue={issue()} subIssues={[]} />
+      </Providers>,
+    );
+
+    expect(screen.getByTestId('property-priority')).toBeDisabled();
+    expect(screen.getByTestId('property-parent')).toBeDisabled();
+    expect(screen.queryByTestId('add-sub-issue')).toBeNull();
+    expect(screen.queryByTestId('link-sub-issue')).toBeNull();
+    await user.click(screen.getByTestId('property-status'));
+    const menu = await screen.findByTestId('menu-status');
+    expect(within(menu).getByRole('menuitemradio', { name: 'In Progress' })).toBeInTheDocument();
+    expect(within(menu).queryByRole('menuitemradio', { name: 'Done' })).toBeNull();
+    await user.click(within(menu).getByRole('menuitemradio', { name: 'In Progress' }));
+    expect(patches).toEqual([{ stateId: 'state_started' }]);
+  });
 });
 
 afterEach(() => {

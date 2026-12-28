@@ -332,7 +332,7 @@ describe('board placement', () => {
 });
 
 describe('card controls', () => {
-  it('keeps guest cards readable without offering mutations', () => {
+  it('keeps guest cards readable and offers status changes only', () => {
     render(
       <workspaceProvider.WorkspaceDataProvider
         value={{ ...workspaceProvider.workspaceFrom(undefined, () => undefined), role: 'guest' }}
@@ -345,7 +345,7 @@ describe('card controls', () => {
     expect(screen.getByLabelText('Urgent')).toBeInTheDocument();
     expect(screen.getByLabelText('In progress')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Priority: Urgent' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Status: In progress' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Status: In progress' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Change assignee' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Actions for ENG-4' })).toBeInTheDocument();
   });

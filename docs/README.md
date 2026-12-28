@@ -12,6 +12,7 @@ gated behind a plan.
 | --- | --- |
 | Run Orbit on your machine in five minutes | [Getting started](getting-started.md) |
 | Understand what Orbit calls things | [Concepts](concepts.md) |
+| Check role permissions or add a task-creation feature | [Role permissions](role-permissions.md) |
 | Put Orbit on the internet for your team | [Self-hosting](self-hosting.md) |
 | Set up the first account, admins, email and integrations | [First-run setup](first-run.md) |
 | Evaluate the app with bundled database and file storage | [Docker Compose preview](docker-preview.md) |

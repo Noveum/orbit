@@ -51,6 +51,7 @@ export function CardSubIssues({
   const [adding, setAdding] = useState(false);
   const permissions = permissionsFor(role);
   const editable = !readOnly && permissions.includes('issue:update');
+  const statusEditable = !readOnly && permissions.includes('issue:status:update');
   const creatable = !readOnly && permissions.includes('issue:create');
 
   const entries = useMemo(() => {
@@ -117,7 +118,13 @@ export function CardSubIssues({
         <>
           <ul className="flex flex-col">
             {shown.map((entry) => (
-              <SubIssueRow key={entry.issue.id} entry={entry} editable={editable} onOpen={onOpen} />
+              <SubIssueRow
+                key={entry.issue.id}
+                entry={entry}
+                editable={editable}
+                statusEditable={statusEditable}
+                onOpen={onOpen}
+              />
             ))}
           </ul>
           {overflow > 0 ? (
@@ -176,10 +183,12 @@ function AssigneeStack({ entries }: { readonly entries: readonly SubIssueEntry[]
 function SubIssueRow({
   entry: { issue, state, assignee, closed },
   editable,
+  statusEditable,
   onOpen,
 }: {
   readonly entry: SubIssueEntry;
   readonly editable: boolean;
+  readonly statusEditable: boolean;
   readonly onOpen: ((issueId: string) => void) | undefined;
 }) {
   return (
@@ -190,7 +199,7 @@ function SubIssueRow({
       <StatusControl
         issue={issue}
         state={state}
-        disabled={!editable}
+        disabled={!statusEditable}
         testIdPrefix="card-sub-issue"
       />
       <span

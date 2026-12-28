@@ -269,14 +269,95 @@ describe('permissions', () => {
     await expect(deleteIssue(principal, issue.id)).rejects.toBeInstanceOf(DomainError);
   });
 
-  it('lets a contributor update but not delete', async () => {
+  it('lets a contributor change status and other fields but not content, subtasks, or delete', async () => {
     const issue = await newIssue('Guarded');
     const { principal } = await addMember(workspace, 'contributor');
 
-    const updated = await updateIssue(principal, issue.id, { title: 'Renamed' });
-    expect(updated.issue.title).toBe('Renamed');
+    await expect(updateIssue(principal, issue.id, { title: 'Renamed' })).rejects.toMatchObject({
+      code: 'forbidden',
+    });
+    await expect(
+      updateIssue(principal, issue.id, { description: 'Changed details' }),
+    ).rejects.toMatchObject({ code: 'forbidden' });
+
+    const updated = await updateIssue(principal, issue.id, { priority: 2 });
+    expect(updated.issue.priority).toBe(2);
+    const started = await updateIssue(principal, issue.id, {
+      stateId: stateNamed(workspace, 'In Progress').id,
+    });
+    expect(started.issue.stateId).toBe(stateNamed(workspace, 'In Progress').id);
+    await expect(
+      updateIssue(principal, issue.id, { stateId: stateNamed(workspace, 'Done').id }),
+    ).rejects.toMatchObject({ code: 'forbidden' });
+    const parent = await newIssue('Parent');
+    await expect(updateIssue(principal, issue.id, { parentId: parent.id })).rejects.toMatchObject({
+      code: 'forbidden',
+    });
 
     await expect(deleteIssue(principal, issue.id)).rejects.toMatchObject({ code: 'forbidden' });
+  });
+
+  it('lets a guest change status but not task fields or completion', async () => {
+    const issue = await newIssue('Guest status');
+    const { principal } = await addMember(workspace, 'guest');
+    const started = await updateIssue(principal, issue.id, {
+      stateId: stateNamed(workspace, 'In Progress').id,
+    });
+
+    expect(started.issue.stateId).toBe(stateNamed(workspace, 'In Progress').id);
+    await expect(updateIssue(principal, issue.id, { priority: 2 })).rejects.toMatchObject({
+      code: 'forbidden',
+    });
+    await expect(
+      updateIssue(principal, issue.id, { stateId: stateNamed(workspace, 'Done').id }),
+    ).rejects.toMatchObject({ code: 'forbidden' });
+
+    const moved = await moveIssue(principal, issue.id, {
+      stateId: stateNamed(workspace, 'In Review').id,
+    });
+    expect(moved.issue.stateId).toBe(stateNamed(workspace, 'In Review').id);
+    await expect(
+      moveIssue(principal, issue.id, { stateId: stateNamed(workspace, 'Done').id }),
+    ).rejects.toMatchObject({ code: 'forbidden' });
+  });
+
+  it('lets a member change status but blocks completion through direct, move, and bulk updates', async () => {
+    const issue = await newIssue('Member status');
+    const { principal } = await addMember(workspace, 'member');
+    const started = await updateIssue(principal, issue.id, {
+      stateId: stateNamed(workspace, 'In Progress').id,
+    });
+
+    expect(started.issue.stateId).toBe(stateNamed(workspace, 'In Progress').id);
+    await expect(
+      updateIssue(principal, issue.id, { stateId: stateNamed(workspace, 'Done').id }),
+    ).rejects.toMatchObject({ code: 'forbidden' });
+
+    const reviewed = await moveIssue(principal, issue.id, {
+      stateId: stateNamed(workspace, 'In Review').id,
+    });
+    expect(reviewed.issue.stateId).toBe(stateNamed(workspace, 'In Review').id);
+    await expect(
+      moveIssue(principal, issue.id, { stateId: stateNamed(workspace, 'Done').id }),
+    ).rejects.toMatchObject({ code: 'forbidden' });
+    await expect(
+      bulkUpdateIssues(principal, {
+        issueIds: [issue.id],
+        patch: { stateId: stateNamed(workspace, 'Done').id },
+      }),
+    ).rejects.toMatchObject({ code: 'forbidden' });
+  });
+
+  it('reserves issue and subissue creation for admins', async () => {
+    const parent = await newIssue('Subissue parent');
+    const { principal } = await addMember(workspace, 'member');
+
+    await expect(
+      createIssue(principal, { teamId: workspace.teamId, title: 'No task' }),
+    ).rejects.toMatchObject({ code: 'forbidden' });
+    await expect(
+      createSubIssues(principal, { parentId: parent.id, issues: [{ title: 'No subtask' }] }),
+    ).rejects.toMatchObject({ code: 'forbidden' });
   });
 
   it('lets an admin delete', async () => {
@@ -300,12 +381,15 @@ describe('permissions', () => {
     expect(memberships[0]?.removedAt).not.toBeNull();
   });
 
-  it('refuses a member of another team even though delete is in their role', async () => {
+  it('refuses a member without delete permission even when the issue is in another team', async () => {
     const issue = await newIssue('Someone else team work');
     const outsider = await addMember(workspace, 'member', { teamIds: [] });
 
-    await expect(deleteIssue(outsider.principal, issue.id)).rejects.toMatchObject({
+    await expect(getIssue(outsider.principal, issue.id)).rejects.toMatchObject({
       code: 'not_found',
+    });
+    await expect(deleteIssue(outsider.principal, issue.id)).rejects.toMatchObject({
+      code: 'forbidden',
     });
     expect(await getIssue(workspace.admin, issue.id)).toMatchObject({ id: issue.id });
   });
@@ -1201,7 +1285,7 @@ describe('parent and due date writes', () => {
     expect(cleared.issue.dueDate).toBeNull();
   });
 
-  it('refuses a parent that sits in a team the caller cannot see', async () => {
+  it('reserves linking and creating subissues for admins', async () => {
     const { team, states } = await createTeam(workspace.admin, { name: 'Design', key: 'DSGN' });
     const firstState = states[0];
     if (firstState === undefined) throw new Error('missing state');
@@ -1214,7 +1298,7 @@ describe('parent and due date writes', () => {
     const mine = await newIssue('Out in the open');
 
     await expect(updateIssue(principal, mine.id, { parentId: hidden.id })).rejects.toMatchObject({
-      code: 'not_found',
+      code: 'forbidden',
     });
 
     await expect(
@@ -1223,15 +1307,14 @@ describe('parent and due date writes', () => {
         title: 'Smuggled child',
         parentId: hidden.id,
       }),
-    ).rejects.toMatchObject({ code: 'not_found' });
+    ).rejects.toMatchObject({ code: 'forbidden' });
   });
 
-  it('accepts a parent the caller shares a team with', async () => {
-    const { principal } = await addMember(workspace, 'member');
+  it('lets an admin link an issue as a subissue', async () => {
     const parent = await newIssue('Epic');
     const child = await newIssue('Task');
 
-    const updated = await updateIssue(principal, child.id, { parentId: parent.id });
+    const updated = await updateIssue(workspace.admin, child.id, { parentId: parent.id });
     expect(updated.issue.parentId).toBe(parent.id);
   });
 
@@ -1419,10 +1502,10 @@ describe('relations', () => {
       stateId: firstState.id,
     });
     const { principal } = await addMember(workspace, 'member');
-    const mine = await createIssue(principal, { teamId: workspace.teamId, title: 'Mine' });
+    const mine = await newIssue('Mine');
 
     await expect(
-      setRelation(principal, mine.issue.id, { relatedIssueId: hidden.id, type: 'blocks' }),
+      setRelation(principal, mine.id, { relatedIssueId: hidden.id, type: 'blocks' }),
     ).rejects.toMatchObject({ code: 'not_found' });
     expect(await listRelations(workspace.admin, hidden.id)).toHaveLength(0);
   });

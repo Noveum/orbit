@@ -5,6 +5,7 @@ import {
   ISSUE_REVIEWER_MAX_COUNT,
   PRIORITIES,
 } from '@orbit/shared/constants';
+import { canSetIssueStatus, permissionsFor } from '@orbit/shared/policy';
 import { sprintLabel } from '@orbit/shared/utils';
 import { ArrowUpRight, Trash2, X } from 'lucide-react';
 import Link from 'next/link';
@@ -63,10 +64,16 @@ export function IssueProperties({
   hotkeyPriority = HOTKEY_PRIORITY.surface,
 }: IssuePropertiesProps) {
   const workspace = useWorkspace();
+  const canUpdateFields = permissionsFor(workspace.role).includes('issue:update');
+  const canUpdateStatus = permissionsFor(workspace.role).includes('issue:status:update');
+  const canSetParent = permissionsFor(workspace.role).includes('issue:create');
   const update = useUpdateIssue();
   const [openMenu, setOpenMenu] = useState<MenuKey | null>(null);
 
   const states = statesForTeam(workspace.states, issue.teamId);
+  const selectableStates = states.filter((entry) =>
+    canSetIssueStatus(workspace.role, entry.category),
+  );
   const state = workspace.stateById.get(issue.stateId);
   const actorFor = (row: Issue, role: 'creator' | 'assignee' | 'owner') => {
     const actor = resolveIssueActor(row, role);
@@ -108,48 +115,56 @@ export function IssueProperties({
     label: 'Change status',
     section: 'Issues',
     scope: 'issues',
+    enabled: canUpdateStatus,
   });
   useHotkey('p', () => setOpenMenu('priority'), {
     priority: hotkeyPriority,
     label: 'Change priority',
     section: 'Issues',
     scope: 'issues',
+    enabled: canUpdateFields,
   });
   useHotkey('a', () => setOpenMenu('assignee'), {
     priority: hotkeyPriority,
     label: 'Assign issue',
     section: 'Issues',
     scope: 'issues',
+    enabled: canUpdateFields,
   });
   useHotkey('r', () => setOpenMenu('reviewers'), {
     priority: hotkeyPriority,
     label: 'Change reviewers',
     section: 'Issues',
     scope: 'issues',
+    enabled: canUpdateFields,
   });
   useHotkey('i', () => setOpenMenu('project'), {
     priority: hotkeyPriority,
     label: 'Change project',
     section: 'Issues',
     scope: 'issues',
+    enabled: canUpdateFields,
   });
   useHotkey('l', () => setOpenMenu('labels'), {
     priority: hotkeyPriority,
     label: 'Change labels',
     section: 'Issues',
     scope: 'issues',
+    enabled: canUpdateFields,
   });
   useHotkey('shift+e', () => setOpenMenu('estimate'), {
     priority: hotkeyPriority,
     label: 'Change estimate',
     section: 'Issues',
     scope: 'issues',
+    enabled: canUpdateFields,
   });
   useHotkey('shift+d', () => setOpenMenu('dueDate'), {
     priority: hotkeyPriority,
     label: 'Change due date',
     section: 'Issues',
     scope: 'issues',
+    enabled: canUpdateFields,
   });
   useHotkey(
     'm',
@@ -162,6 +177,7 @@ export function IssueProperties({
       section: 'Issues',
       scope: 'issues',
       advertised: issue.projectId !== null,
+      enabled: canUpdateFields,
     },
   );
 
@@ -175,7 +191,8 @@ export function IssueProperties({
           title="Status"
           open={openMenu === 'status'}
           onOpenChange={toggle('status')}
-          options={states.map((entry) => ({
+          disabled={!canUpdateStatus}
+          options={selectableStates.map((entry) => ({
             id: entry.id,
             label: entry.name,
             icon: <StateGlyph category={entry.category} color={entry.color} />,
@@ -195,9 +212,10 @@ export function IssueProperties({
         </PropertyMenu>
       </PropertyRow>
 
-      <PropertyRow label="Priority" shortcut="p">
+      <PropertyRow label="Priority" shortcut={shortcutWhen(canUpdateFields, 'p')}>
         <PropertyMenu
           title="Priority"
+          disabled={!canUpdateFields}
           open={openMenu === 'priority'}
           onOpenChange={toggle('priority')}
           options={PRIORITIES.map((value) => ({
@@ -217,9 +235,10 @@ export function IssueProperties({
         </PropertyMenu>
       </PropertyRow>
 
-      <PropertyRow label="Assignee" shortcut="a">
+      <PropertyRow label="Assignee" shortcut={shortcutWhen(canUpdateFields, 'a')}>
         <PropertyMenu
           title="Assignee"
+          disabled={!canUpdateFields}
           open={openMenu === 'assignee'}
           onOpenChange={toggle('assignee')}
           options={[
@@ -268,9 +287,10 @@ export function IssueProperties({
         </div>
       </PropertyRow>
 
-      <PropertyRow label="Reviewers" shortcut="r">
+      <PropertyRow label="Reviewers" shortcut={shortcutWhen(canUpdateFields, 'r')}>
         <PropertyMenu
           title="Reviewers"
+          disabled={!canUpdateFields}
           multiple
           open={openMenu === 'reviewers'}
           onOpenChange={toggle('reviewers')}
@@ -311,9 +331,10 @@ export function IssueProperties({
         </PropertyMenu>
       </PropertyRow>
 
-      <PropertyRow label="Estimate" shortcut="shift+e">
+      <PropertyRow label="Estimate" shortcut={shortcutWhen(canUpdateFields, 'shift+e')}>
         <PropertyMenu
           title="Estimate"
+          disabled={!canUpdateFields}
           open={openMenu === 'estimate'}
           onOpenChange={toggle('estimate')}
           options={[
@@ -339,9 +360,10 @@ export function IssueProperties({
         </PropertyMenu>
       </PropertyRow>
 
-      <PropertyRow label="Labels" shortcut="l">
+      <PropertyRow label="Labels" shortcut={shortcutWhen(canUpdateFields, 'l')}>
         <PropertyMenu
           title="Labels"
+          disabled={!canUpdateFields}
           multiple
           open={openMenu === 'labels'}
           onOpenChange={toggle('labels')}
@@ -382,6 +404,7 @@ export function IssueProperties({
         projects={assignableProjects}
         open={openMenu === 'project'}
         onOpenChange={toggle('project')}
+        disabled={!canUpdateFields}
         onSelect={(projectId) => patch({ projectId }, 'Project')}
       />
 
@@ -390,15 +413,17 @@ export function IssueProperties({
         milestones={milestones}
         open={openMenu === 'milestone'}
         onOpenChange={toggle('milestone')}
+        disabled={!canUpdateFields}
         onSelect={(milestoneId) => patch({ milestoneId }, 'Milestone')}
       />
 
-      <PropertyRow label="Due date" shortcut="shift+d">
+      <PropertyRow label="Due date" shortcut={shortcutWhen(canUpdateFields, 'shift+d')}>
         <DueDateField
           value={issue.dueDate}
           open={openMenu === 'dueDate'}
           onOpenChange={toggle('dueDate')}
           onChange={(dueDate) => patch({ dueDate }, 'Due date')}
+          disabled={!canUpdateFields}
           triggerClassName={rowClassName}
         />
       </PropertyRow>
@@ -413,7 +438,12 @@ export function IssueProperties({
             placeholder="Search for a parent issue"
             onPick={(picked) => patch({ parentId: picked.id }, 'Parent')}
           >
-            <button type="button" className={rowClassName} data-testid="property-parent">
+            <button
+              type="button"
+              disabled={!canSetParent}
+              className={rowClassName}
+              data-testid="property-parent"
+            >
               {parentLabel}
               {parent === null ? null : <IssueActorDisplay actor={actorFor(parent, 'assignee')} />}
             </button>
@@ -421,6 +451,7 @@ export function IssueProperties({
           {issue.parentId === null ? null : (
             <button
               type="button"
+              disabled={!canUpdateFields}
               aria-label="Clear parent"
               data-testid="clear-parent"
               onClick={() => patch({ parentId: null }, 'Parent')}
@@ -441,6 +472,7 @@ export function IssueProperties({
         teamKey={teamKey}
         open={openMenu === 'cycle'}
         onOpenChange={toggle('cycle')}
+        disabled={!canUpdateFields}
         onSelect={(cycleId) => patch({ cycleId }, 'Sprint')}
       />
 
@@ -455,6 +487,7 @@ function ProjectProperty({
   projects,
   open,
   onOpenChange,
+  disabled,
   onSelect,
 }: {
   readonly issue: Issue;
@@ -462,13 +495,15 @@ function ProjectProperty({
   readonly projects: readonly Project[];
   readonly open: boolean;
   readonly onOpenChange: (next: boolean) => void;
+  readonly disabled: boolean;
   readonly onSelect: (projectId: string | null) => void;
 }) {
   return (
-    <PropertyRow label="Project" shortcut="i">
+    <PropertyRow label="Project" shortcut={shortcutWhen(!disabled, 'i')}>
       <div className="flex items-center gap-1">
         <PropertyMenu
           title="Project"
+          disabled={disabled}
           testId="menu-project"
           open={open}
           onOpenChange={onOpenChange}
@@ -501,6 +536,7 @@ function SprintProperty({
   teamKey,
   open,
   onOpenChange,
+  disabled,
   onSelect,
 }: {
   readonly cycle: Cycle | undefined;
@@ -508,6 +544,7 @@ function SprintProperty({
   readonly teamKey: string | undefined;
   readonly open: boolean;
   readonly onOpenChange: (next: boolean) => void;
+  readonly disabled: boolean;
   readonly onSelect: (cycleId: string | null) => void;
 }) {
   return (
@@ -515,6 +552,7 @@ function SprintProperty({
       <div className="flex items-center gap-1">
         <PropertyMenu
           title="Sprint"
+          disabled={disabled}
           open={open}
           onOpenChange={onOpenChange}
           options={[{ id: 'none', label: 'No sprint' }, ...sprintOptions(cycles)]}
@@ -594,12 +632,14 @@ function MilestoneProperty({
   milestones,
   open,
   onOpenChange,
+  disabled,
   onSelect,
 }: {
   readonly issue: Issue;
   readonly milestones: readonly Milestone[];
   readonly open: boolean;
   readonly onOpenChange: (next: boolean) => void;
+  readonly disabled: boolean;
   readonly onSelect: (milestoneId: string | null) => void;
 }) {
   if (issue.projectId === null) {
@@ -613,9 +653,10 @@ function MilestoneProperty({
   }
   const current = milestones.find((entry) => entry.id === issue.milestoneId);
   return (
-    <PropertyRow label="Milestone" shortcut="m">
+    <PropertyRow label="Milestone" shortcut={shortcutWhen(!disabled, 'm')}>
       <PropertyMenu
         title="Milestone"
+        disabled={disabled}
         open={open}
         onOpenChange={onOpenChange}
         options={[
@@ -634,13 +675,17 @@ function MilestoneProperty({
   );
 }
 
+function shortcutWhen(enabled: boolean, shortcut: string): string | undefined {
+  return enabled ? shortcut : undefined;
+}
+
 function PropertyRow({
   label,
   shortcut,
   children,
 }: {
   label: string;
-  shortcut?: string;
+  shortcut?: string | undefined;
   children: React.ReactNode;
 }) {
   return (

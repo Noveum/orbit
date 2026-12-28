@@ -319,13 +319,7 @@ describe('Issue deletion lifecycle', () => {
         const actions: SyncAction[] = [];
         const changing =
           operation === 'update'
-            ? updateIssue(
-                principal,
-                issue.id,
-                { title: 'Changed after deletion' },
-                db,
-                agent?.context,
-              )
+            ? updateIssue(principal, issue.id, { priority: 2 }, db, agent?.context)
             : moveIssue(
                 principal,
                 issue.id,
@@ -358,13 +352,7 @@ describe('Issue deletion lifecycle', () => {
           .update(schema.organization)
           .set({ deletionRequestedAt: new Date() })
           .where(eq(schema.organization.id, workspace.organizationId));
-        writing = updateIssue(
-          principal,
-          issue.id,
-          { title: 'Raced deletion' },
-          writer,
-          agent?.context,
-        ).then(
+        writing = updateIssue(principal, issue.id, { priority: 2 }, writer, agent?.context).then(
           (result) => ({ result }),
           (error: unknown) => ({ error }),
         );
@@ -388,16 +376,16 @@ describe('Issue deletion lifecycle', () => {
 
 describe('Agent Issue write boundary', () => {
   it('keeps Human defaults and Agent reads while the independent write gate is off', async () => {
-    const agent = await connection();
+    const agent = await connection('orbit.read orbit.write', workspace.admin);
     process.env['ORBIT_AGENT_ISSUE_WRITE'] = 'false';
-    const created = await createIssue(owner.principal, {
+    const created = await createIssue(workspace.admin, {
       teamId: workspace.teamId,
       title: 'Human default',
     });
-    expect(created.issue.assigneeId).toBe(owner.user.id);
-    expect((await getIssue(owner.principal, created.issue.id)).creator.type).toBe('user');
+    expect(created.issue.assigneeId).toBe(workspace.admin.userId);
+    expect((await getIssue(workspace.admin, created.issue.id)).creator.type).toBe('user');
     await expect(
-      createIssue(owner.principal, { teamId: workspace.teamId, title: 'Denied' }, agent.context),
+      createIssue(agent.principal, { teamId: workspace.teamId, title: 'Denied' }, agent.context),
     ).rejects.toMatchObject({ code: 'forbidden' });
     expect(
       (await db.select().from(schema.issue)).filter((row) => row.title === 'Denied'),
@@ -405,13 +393,13 @@ describe('Agent Issue write boundary', () => {
   });
 
   it('rejects read-only grants even when the caller forges a write scope', async () => {
-    const agent = await connection('orbit.read');
+    const agent = await connection('orbit.read', workspace.admin);
     await expect(
-      createIssue(owner.principal, { teamId: workspace.teamId, title: 'Read only' }, agent.context),
+      createIssue(agent.principal, { teamId: workspace.teamId, title: 'Read only' }, agent.context),
     ).rejects.toMatchObject({ code: 'forbidden' });
     await expect(
       createIssue(
-        owner.principal,
+        agent.principal,
         { teamId: workspace.teamId, title: 'Forged scope' },
         {
           ...agent.context,
@@ -430,10 +418,10 @@ describe('Agent Issue write boundary', () => {
     'tokenId',
     'organizationId',
   ] as const)('rejects a forged %s instead of creating a Human-attributed row', async (field) => {
-    const agent = await connection();
+    const agent = await connection('orbit.read orbit.write', workspace.admin);
     await expect(
       createIssue(
-        owner.principal,
+        agent.principal,
         { teamId: workspace.teamId, title: 'Forgery' },
         {
           ...agent.context,
@@ -492,7 +480,7 @@ describe('Agent Issue write boundary', () => {
         });
       }
       await expect(
-        updateIssue(owner.principal, row.id, { title: 'Must roll back' }, db, agent.context),
+        updateIssue(owner.principal, row.id, { priority: 2 }, db, agent.context),
       ).rejects.toThrow();
       expect((await getIssue(workspace.admin, row.id)).title).toBe('Human work');
       expect(
@@ -527,7 +515,7 @@ describe('Agent Issue write boundary', () => {
     const raced = await db.transaction(async (tx) => {
       await lockMcpOwner(tx, owner.user.id);
       const pending = Promise.allSettled([
-        updateIssue(owner.principal, row.id, { title: 'After revoke' }, parallel, agent.context),
+        updateIssue(owner.principal, row.id, { priority: 2 }, parallel, agent.context),
       ]);
       const waiting = await waitForBlockedTransaction(tx);
       await tx
@@ -592,7 +580,7 @@ describe('Agent Issue write boundary', () => {
     const raced = await db.transaction(async (tx) => {
       await lockNotificationPolicyMutation(tx, workspace.organizationId);
       const pending = Promise.allSettled([
-        updateIssue(owner.principal, row.id, { title: 'After removal' }, parallel, agent.context),
+        updateIssue(owner.principal, row.id, { priority: 2 }, parallel, agent.context),
       ]);
       const waiting = await waitForBlockedTransaction(tx);
       const [lock] = await tx.execute<{ available: boolean }>(sql`
@@ -674,7 +662,7 @@ describe('Issue Actor and Human responsibility', () => {
       expect((await listIssues(workspace.admin, { aiOnly: true })).issues).toEqual([]);
 
       if (operation === 'edit')
-        await updateIssue(owner.principal, row.id, { title: 'Agent edited' }, db, agent.context);
+        await updateIssue(owner.principal, row.id, { priority: 2 }, db, agent.context);
       if (operation === 'move')
         await moveIssue(
           owner.principal,
@@ -772,9 +760,9 @@ describe('Issue Actor and Human responsibility', () => {
   });
 
   it('records the actual Agent creator and initializes Owner only on first assignment', async () => {
-    const agent = await connection();
+    const agent = await connection('orbit.read orbit.write', workspace.admin);
     const created = await createIssue(
-      owner.principal,
+      agent.principal,
       { teamId: workspace.teamId, title: 'Agent created' },
       agent.context,
     );
@@ -787,7 +775,7 @@ describe('Issue Actor and Human responsibility', () => {
     });
     expect(created.issue.creator).toMatchObject({ type: 'agent', id: agent.context.identityId });
     const assigned = await updateIssue(
-      owner.principal,
+      agent.principal,
       created.issue.id,
       { assigneeAgentId: agent.context.identityId },
       db,
@@ -797,14 +785,14 @@ describe('Issue Actor and Human responsibility', () => {
       assigneeId: null,
       assigneeUserId: null,
       assigneeAgentId: agent.context.identityId,
-      ownerUserId: owner.user.id,
+      ownerUserId: workspace.admin.userId,
     });
     const human = await updateIssue(workspace.admin, created.issue.id, {
       assigneeId: workspace.admin.userId,
     });
-    expect(human.issue.ownerUserId).toBe(owner.user.id);
+    expect(human.issue.ownerUserId).toBe(workspace.admin.userId);
     await updateIssue(
-      owner.principal,
+      agent.principal,
       created.issue.id,
       { assigneeAgentId: agent.context.identityId },
       db,
@@ -815,7 +803,7 @@ describe('Issue Actor and Human responsibility', () => {
       assigneeId: null,
       assigneeUserId: null,
       assigneeAgentId: null,
-      ownerUserId: owner.user.id,
+      ownerUserId: workspace.admin.userId,
     });
     expect(cleared.issue.creator).toEqual(created.issue.creator);
     expect(
@@ -826,7 +814,7 @@ describe('Issue Actor and Human responsibility', () => {
     expect(JSON.stringify(assigned.actions)).not.toContain(agent.context.grantId);
     await expect(
       updateIssue(
-        owner.principal,
+        agent.principal,
         created.issue.id,
         { ownerUserId: workspace.admin.userId },
         db,
@@ -1005,10 +993,10 @@ describe('Agent Issue mutation coverage and atomicity', () => {
   });
 
   it('attributes sub-issues, bulk, cycle, relations, duplicate, archive and delete operations to the Agent', async () => {
-    const agent = await connection();
+    const agent = await connection('orbit.read orbit.write', workspace.admin);
     const parent = await humanIssue();
     const children = await createSubIssues(
-      owner.principal,
+      agent.principal,
       { parentId: parent.id, issues: [{ title: 'One' }, { title: 'Two' }] },
       agent.context,
     );
@@ -1019,35 +1007,35 @@ describe('Agent Issue mutation coverage and atomicity', () => {
     if (child === undefined) throw new Error('Missing child.');
     const grandchild = (
       await createIssue(
-        owner.principal,
+        agent.principal,
         { teamId: workspace.teamId, title: 'Accessible descendant', parentId: child.id },
         agent.context,
       )
     ).issue;
     const bulk = await bulkUpdateIssues(
-      owner.principal,
+      agent.principal,
       { issueIds: children.issues.map((row) => row.id), patch: { priority: 1 } },
       agent.context,
     );
     expect(bulk.issues.every((row) => row.priority === 1)).toBe(true);
     const sprint = await cycle();
-    const moved = await moveIssue(owner.principal, child.id, { cycleId: sprint.id }, agent.context);
+    const moved = await moveIssue(agent.principal, child.id, { cycleId: sprint.id }, agent.context);
     expect(moved.issue.cycleId).toBe(sprint.id);
     const relation = await setRelation(
-      owner.principal,
+      agent.principal,
       child.id,
       { relatedIssueId: parent.id, type: 'related' },
       agent.context,
     );
     expect(relation.actions.some((action) => action.actor.type === 'agent')).toBe(true);
     await removeRelation(
-      owner.principal,
+      agent.principal,
       child.id,
       { relatedIssueId: parent.id, type: 'related' },
       agent.context,
     );
     const duplicate = await markAsDuplicate(
-      owner.principal,
+      agent.principal,
       child.id,
       { survivorIssueId: parent.id },
       agent.context,
@@ -1058,12 +1046,12 @@ describe('Agent Issue mutation coverage and atomicity', () => {
         .every((action) => action.actor.type === 'agent'),
     ).toBe(true);
     expect(
-      (await archiveIssue(owner.principal, child.id, agent.context)).actions.every(
+      (await archiveIssue(agent.principal, child.id, agent.context)).actions.every(
         (action) => action.actor.type === 'agent',
       ),
     ).toBe(true);
-    await unarchiveIssue(owner.principal, child.id, agent.context);
-    const deletion = await deleteIssue(owner.principal, child.id, db, agent.context);
+    await unarchiveIssue(agent.principal, child.id, agent.context);
+    const deletion = await deleteIssue(agent.principal, child.id, db, agent.context);
     expect((await getIssue(workspace.admin, grandchild.id)).parentId).toBeNull();
     expect(
       deletion.some((action) => action.model === 'issue' && action.actor.type === 'agent'),
@@ -1119,7 +1107,7 @@ describe('Agent Issue mutation coverage and atomicity', () => {
 
 describe('Agent Issue creation inside caller transactions', () => {
   it('retains Agent attribution and rolls back a failed savepoint counter before the next creation', async () => {
-    const agent = await connection();
+    const agent = await connection('orbit.read orbit.write', workspace.admin);
     const [before] = await db
       .select()
       .from(schema.team)
@@ -1127,7 +1115,7 @@ describe('Agent Issue creation inside caller transactions', () => {
     await db.transaction(async (tx) => {
       await expect(
         createIssue(
-          owner.principal,
+          agent.principal,
           {
             teamId: workspace.teamId,
             title: 'Rejected nested creation',
@@ -1138,7 +1126,7 @@ describe('Agent Issue creation inside caller transactions', () => {
         ),
       ).rejects.toMatchObject({ code: 'not_found' });
       const created = await createIssue(
-        owner.principal,
+        agent.principal,
         {
           teamId: workspace.teamId,
           title: 'Verified nested creation',

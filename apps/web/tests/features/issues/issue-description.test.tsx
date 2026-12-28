@@ -15,16 +15,19 @@ mock.module(EDITOR_MODULE, () => ({
     onChange,
     onBlur,
     footer,
+    editable = true,
   }: {
     value: string;
     onChange: (value: string) => void;
     onBlur?: () => void;
     footer?: ReactNode;
+    editable?: boolean;
   }) => (
     <div>
       <textarea
         aria-label="Issue description"
         value={value}
+        readOnly={!editable}
         onChange={(event: ChangeEvent<HTMLTextAreaElement>) => onChange(event.target.value)}
         onBlur={() => onBlur?.()}
       />
@@ -39,15 +42,22 @@ function issue(): Issue {
   return { id: 'issue_1', description: '' } as unknown as Issue;
 }
 
-function mountBody(onCommit: (description: string) => Promise<unknown>): void {
+function mountBody(onCommit: (description: string) => Promise<unknown>, editable = true): void {
   render(
     <ToastProvider>
-      <IssueBody issue={issue()} members={[]} onCommit={onCommit} />
+      <IssueBody issue={issue()} members={[]} onCommit={onCommit} editable={editable} />
     </ToastProvider>,
   );
 }
 
 describe('saving an issue description', () => {
+  it('keeps the description read only when the role cannot edit issue content', () => {
+    const onCommit = mock(async (_description: string) => undefined);
+    mountBody(onCommit, false);
+
+    expect(screen.getByLabelText('Issue description')).toHaveAttribute('readonly');
+  });
+
   it('keeps an oversized draft local until it fits the server contract', async () => {
     const onCommit = mock(async (_description: string) => undefined);
     mountBody(onCommit);

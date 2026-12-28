@@ -29,7 +29,7 @@ import type {
   IssueOrdering,
 } from '@orbit/shared/filters';
 import { DEFAULT_DISPLAY_PROPERTIES, emptyFilterGroup } from '@orbit/shared/filters';
-import { permissionsFor } from '@orbit/shared/policy';
+import { canSetIssueStatus, permissionsFor } from '@orbit/shared/policy';
 import type { IssueMoveExpected } from '@orbit/shared/validators';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
@@ -819,6 +819,8 @@ export function dragTargetSnapshotFor(
   groupBy: GroupByField,
   resolveState: StateResolver | undefined,
   reorderable: boolean,
+  role?: OrgRole | undefined,
+  states?: ReadonlyMap<string, WorkflowState> | undefined,
 ): DragTargetSnapshotResult {
   const directGroup = groups.find((group) => group.id === overId);
   let candidates: readonly IssueGroup[];
@@ -848,27 +850,77 @@ export function dragTargetSnapshotFor(
 
   const targets = new Map<string, DragTargetSnapshot>();
   for (const group of candidates) {
-    const groupReorderable = reorderable && group.ordering === 'manual';
-    const placement = planDrop(
-      [group],
-      [issue, ...group.issues],
-      issue.id,
+    const target = dragTargetForGroup(
+      group,
+      issue,
       overId,
       groupBy,
       resolveState,
-      groupReorderable,
+      reorderable,
+      role,
+      states,
     );
-    const position = dropPositionFor([group], issue.id, overId);
-    if (placement === null || position === null) continue;
-    const destination: BoardTarget = groupReorderable
-      ? { ...position, groupId: group.id }
-      : { column: position.column, groupId: group.id };
-    if (!targets.has(group.id)) targets.set(group.id, { overId, destination, placement });
+    if (target !== null && !targets.has(group.id)) targets.set(group.id, target);
   }
   if (targets.size === 0) return { kind: 'missing' };
   if (targets.size > 1) return { kind: 'ambiguous' };
   const target = targets.values().next().value;
   return target === undefined ? { kind: 'missing' } : { kind: 'found', target };
+}
+
+function dragTargetForGroup(
+  group: IssueGroup,
+  issue: Issue,
+  overId: string,
+  groupBy: GroupByField,
+  resolveState: StateResolver | undefined,
+  reorderable: boolean,
+  role: OrgRole | undefined,
+  states: ReadonlyMap<string, WorkflowState> | undefined,
+): DragTargetSnapshot | null {
+  const groupReorderable = reorderable && group.ordering === 'manual';
+  const placement = planDrop(
+    [group],
+    [issue, ...group.issues],
+    issue.id,
+    overId,
+    groupBy,
+    resolveState,
+    groupReorderable,
+  );
+  if (placement === null || !canDragPlacement(issue, placement, role, states)) return null;
+  const position = dropPositionFor([group], issue.id, overId);
+  if (position === null) return null;
+  const destination: BoardTarget = groupReorderable
+    ? { ...position, groupId: group.id }
+    : { column: position.column, groupId: group.id };
+  return { overId, destination, placement };
+}
+
+function canDragPlacement(
+  issue: Issue,
+  placement: MoveInput,
+  role: OrgRole | undefined,
+  states: ReadonlyMap<string, WorkflowState> | undefined,
+): boolean {
+  if (
+    placement.stateId === undefined ||
+    placement.stateId === issue.stateId ||
+    role === undefined ||
+    states === undefined
+  ) {
+    return true;
+  }
+  return canDragToState(role, placement.stateId, states);
+}
+
+function canDragToState(
+  role: OrgRole,
+  stateId: string,
+  states: ReadonlyMap<string, WorkflowState>,
+): boolean {
+  const state = states.get(stateId);
+  return state !== undefined && canSetIssueStatus(role, state.category);
 }
 
 export function regroupingLeavesIssue(regrouping: IssueRegrouping, issue: Issue): boolean {
@@ -1226,7 +1278,7 @@ export function Board({
   onVisibilityActivityStart,
   scrollLeftMemory,
 }: BoardProps) {
-  const { labelById, memberById, stateById, teams, projects, cycles, openQuickCreate } =
+  const { labelById, memberById, stateById, teams, projects, cycles, openQuickCreate, role } =
     useWorkspace();
   const [creationGroup, setCreationGroup] = useState<IssueGroup | null>(null);
   const scope = creationScope ?? columnSource?.scope;
@@ -1694,6 +1746,8 @@ export function Board({
             groupBy,
             resolveState,
             reorderable,
+            role,
+            stateById,
           );
     if (
       previousTarget !== undefined &&
@@ -1726,6 +1780,8 @@ export function Board({
     resolveState,
     reorderable,
     cancelActiveDrag,
+    role,
+    stateById,
   ]);
 
   const onDragStart = (event: DragStartEvent) => {
@@ -1823,6 +1879,8 @@ export function Board({
             groupBy,
             resolveState,
             reorderable,
+            role,
+            stateById,
           );
     if (targetState.kind !== 'found') {
       activeSession.current = {
@@ -1873,6 +1931,8 @@ export function Board({
             groupBy,
             resolveState,
             reorderable,
+            role,
+            stateById,
           )
         : undefined;
 

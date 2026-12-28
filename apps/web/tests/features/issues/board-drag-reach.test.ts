@@ -19,7 +19,7 @@ import {
   settledDragStatus,
 } from '@/features/issues/board.tsx';
 import { scrollStep } from '@/features/issues/use-board-autoscroll.ts';
-import type { Issue } from '@/lib/query/schemas.ts';
+import type { Issue, WorkflowState } from '@/lib/query/schemas.ts';
 
 function issue(id: string, overrides: Partial<Issue> = {}): Issue {
   return {
@@ -430,6 +430,28 @@ describe('identifying the authoritative drag source', () => {
 });
 
 describe('identifying the authoritative drop target', () => {
+  it('does not offer a completed destination to a nonadmin', () => {
+    const held = issue('held');
+    const done = issue('done', { stateId: 'done' });
+    const states = new Map<string, WorkflowState>([
+      ['todo', { id: 'todo', category: 'unstarted' } as WorkflowState],
+      ['done', { id: 'done', category: 'completed' } as WorkflowState],
+    ]);
+
+    expect(
+      dragTargetSnapshotFor(
+        [group('todo', [held]), group('done', [done])],
+        held,
+        'done',
+        'state',
+        undefined,
+        false,
+        'member',
+        states,
+      ),
+    ).toEqual({ kind: 'missing' });
+  });
+
   it('uses the first identical target mirror when row windows differ', () => {
     const held = issue('held');
     const first = issue('first', { stateId: 'done', syncId: 2, sortOrder: 1024 });

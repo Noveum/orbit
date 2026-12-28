@@ -9,7 +9,7 @@ import {
   stateNamed,
   type Workspace,
 } from '../../src/test-support.ts';
-import { createIssue } from '../../src/work/issue-service.ts';
+import { createIssue, getIssue } from '../../src/work/issue-service.ts';
 import { createLabel, deleteLabel, listLabels, updateLabel } from '../../src/work/label-service.ts';
 import type { ViewRecord } from '../../src/work/view-service.ts';
 import {
@@ -109,6 +109,30 @@ describe('workflow states', () => {
         color: '#EF4444',
       }),
     ).rejects.toMatchObject({ code: 'forbidden' });
+  });
+
+  it('lets a member manage workflow states without completing their issues', async () => {
+    const { principal } = await addMember(workspace, 'member');
+    const todo = stateNamed(workspace, 'Todo');
+    const done = stateNamed(workspace, 'Done');
+    const issue = await createIssue(workspace.admin, {
+      teamId: workspace.teamId,
+      title: 'Awaiting review',
+      stateId: todo.id,
+    });
+
+    await expect(
+      updateWorkflowState(principal, todo.id, { category: 'completed' }),
+    ).rejects.toMatchObject({ code: 'forbidden' });
+    await expect(
+      deleteWorkflowState(principal, todo.id, { moveToStateId: done.id }),
+    ).rejects.toMatchObject({
+      code: 'forbidden',
+    });
+    expect(
+      (await listWorkflowStates(workspace.admin, workspace.teamId)).map((state) => state.id),
+    ).toContain(todo.id);
+    expect((await getIssue(workspace.admin, issue.issue.id)).stateId).toBe(todo.id);
   });
 });
 

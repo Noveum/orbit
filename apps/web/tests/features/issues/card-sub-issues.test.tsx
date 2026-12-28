@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 import type { OrgRole } from '@orbit/shared/constants';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { type ReactElement, useState } from 'react';
 import { ToastProvider } from '@/components/ui/toast.tsx';
 import * as workspaceProvider from '@/features/issues/workspace-provider.tsx';
@@ -177,7 +178,7 @@ describe('CardSubIssues', () => {
   });
 
   it('creates a sub-issue under the parent and stays ready for the next one', async () => {
-    show([issue(2)]);
+    show([issue(2)], 'admin');
     fireEvent.click(screen.getByRole('button', { name: 'Add a sub-issue to ENG-1' }));
     const input = screen.getByRole('textbox', { name: 'New sub-issue of ENG-1' });
     fireEvent.change(input, { target: { value: '  Write the docs ' } });
@@ -198,11 +199,17 @@ describe('CardSubIssues', () => {
     });
   });
 
-  it('offers a guest no way to change anything', () => {
+  it('lets a guest change sub-issue status but not complete it or change other fields', async () => {
+    const user = userEvent.setup();
     show([issue(2, { assigneeId: member.id })], 'guest');
     const row = within(screen.getByTestId('card-sub-issue-ENG-2'));
-    expect(row.queryAllByRole('button')).toHaveLength(0);
-    expect(row.getByLabelText('Todo')).toBeInTheDocument();
+    await user.click(row.getByRole('button', { name: 'Status: Todo' }));
+    const menu = await screen.findByTestId('card-status-menu');
+    expect(within(menu).getByRole('menuitemradio', { name: 'In Progress' })).toBeInTheDocument();
+    expect(within(menu).queryByRole('menuitemradio', { name: 'Done' })).toBeNull();
+    await user.click(within(menu).getByRole('menuitemradio', { name: 'In Progress' }));
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(requests[0]?.body).toMatchObject({ stateId: 'doing' });
     expect(row.getByTitle('Aditi Rao')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Add a sub-issue/ })).toBeNull();
   });

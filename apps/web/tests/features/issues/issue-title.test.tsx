@@ -62,4 +62,11 @@ describe('renaming an issue in place', () => {
 
     expect(onCommit).not.toHaveBeenCalled();
   });
+
+  it('keeps the title read only when the role cannot edit issue content', () => {
+    const onCommit = mock((_title: string) => undefined);
+    render(<IssueTitle issue={issue()} onCommit={onCommit} editable={false} />);
+
+    expect(screen.getByTestId('issue-title')).toHaveAttribute('readonly');
+  });
 });

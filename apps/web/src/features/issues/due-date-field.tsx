@@ -36,6 +36,7 @@ export interface DueDateFieldProps {
   readonly onOpenChange: (open: boolean) => void;
   readonly onChange: (value: string | null) => void;
   readonly triggerClassName: string;
+  readonly disabled?: boolean;
 }
 
 export function DueDateField({
@@ -44,13 +45,19 @@ export function DueDateField({
   onOpenChange,
   onChange,
   triggerClassName,
+  disabled = false,
 }: DueDateFieldProps) {
   const current = calendarDateOf(value);
 
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
-        <button type="button" className={triggerClassName} data-testid="property-due-date">
+        <button
+          type="button"
+          disabled={disabled}
+          className={triggerClassName}
+          data-testid="property-due-date"
+        >
           <CalendarDays className="size-3.5 shrink-0 text-faint" aria-hidden="true" />
           <span className={cn(current === '' ? 'text-muted' : 'text-text')}>
             {dueDateLabel(value)}

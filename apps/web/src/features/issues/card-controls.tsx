@@ -1,6 +1,7 @@
 'use client';
 
 import { PRIORITIES, PRIORITY_LABELS } from '@orbit/shared/constants';
+import { canSetIssueStatus } from '@orbit/shared/policy';
 import { useMemo } from 'react';
 import { Avatar } from '@/components/ui/avatar.tsx';
 import { cn } from '@/lib/cn.ts';
@@ -37,12 +38,14 @@ export function StatusControl({
 
   const options = useMemo<PropertyOption[]>(
     () =>
-      statesForTeam(workspace.states, issue.teamId).map((entry) => ({
-        id: entry.id,
-        label: entry.name,
-        icon: <StateGlyph category={entry.category} color={entry.color} />,
-      })),
-    [workspace.states, issue.teamId],
+      statesForTeam(workspace.states, issue.teamId)
+        .filter((entry) => canSetIssueStatus(workspace.role, entry.category))
+        .map((entry) => ({
+          id: entry.id,
+          label: entry.name,
+          icon: <StateGlyph category={entry.category} color={entry.color} />,
+        })),
+    [workspace.role, workspace.states, issue.teamId],
   );
 
   const glyph =

@@ -153,7 +153,7 @@ function SprintProbe() {
 
 describe('the issue workspace shell', () => {
   it('keeps workspace metadata stable across navigation and reads the current creation route', async () => {
-    const { rerenderShell, client } = mountShell(true);
+    const { rerenderShell, client } = mountShell(true, 'admin');
     const initial = observedWorkspaces.at(-1);
     expect(initial).toBeDefined();
     pathname = '/standup';
@@ -173,7 +173,7 @@ describe('the issue workspace shell', () => {
 
   it('uses the standup person selected at the time creation opens', async () => {
     pathname = '/standup';
-    mountShell(true);
+    mountShell(true, 'admin');
     window.history.replaceState(null, '', '/standup?person=user_1');
     await userEvent.setup().keyboard('c');
     expect(screen.getByTestId('quick-create-probe')).toHaveAttribute('data-assignee', 'user_1');
@@ -187,7 +187,7 @@ describe('the issue workspace shell', () => {
         '',
         person === null ? '/standup' : `/standup?person=${person}`,
       );
-      mountShell(true);
+      mountShell(true, 'admin');
       await userEvent.setup().click(screen.getByRole('button', { name: 'Open create' }));
       expect(screen.getByTestId('quick-create-probe')).toHaveAttribute('data-assignee', 'none');
     });
@@ -195,7 +195,7 @@ describe('the issue workspace shell', () => {
 
   it('ignores a person query parameter outside standup', async () => {
     window.history.replaceState(null, '', '/team/eng/issues?person=user_1');
-    mountShell(true);
+    mountShell(true, 'admin');
     await userEvent.setup().keyboard('c');
     expect(screen.getByTestId('quick-create-probe')).toHaveAttribute('data-assignee', 'none');
   });
@@ -268,7 +268,7 @@ describe('the issue workspace shell', () => {
   });
 
   it('opens quick create with C without fetching cached workspace metadata again', async () => {
-    mountShell(true);
+    mountShell(true, 'admin');
 
     await userEvent.setup().keyboard('c');
 
@@ -306,7 +306,7 @@ describe('toOrgRole', () => {
 describe('canDeleteIssues', () => {
   it('reads the shared policy rather than a second copy of the rules', () => {
     expect(canDeleteIssues('admin')).toBe(true);
-    expect(canDeleteIssues('member')).toBe(true);
+    expect(canDeleteIssues('member')).toBe(false);
     expect(canDeleteIssues('contributor')).toBe(false);
     expect(canDeleteIssues('guest')).toBe(false);
   });

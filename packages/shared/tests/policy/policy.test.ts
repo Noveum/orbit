@@ -7,6 +7,7 @@ import {
   atLeast,
   can,
   canAssignRole,
+  canSetIssueStatus,
   isInTeam,
   type Principal,
   permissionsFor,
@@ -65,14 +66,27 @@ describe('can', () => {
     expect(can(principal('guest'), 'issue:create')).toBe(false);
   });
 
-  it('lets a contributor create but not delete issues', () => {
-    expect(can(principal('contributor'), 'issue:create')).toBe(true);
+  it('lets a contributor update issues but reserves creation and deletion for admins', () => {
+    expect(can(principal('contributor'), 'issue:create')).toBe(false);
+    expect(can(principal('contributor'), 'issue:update')).toBe(true);
     expect(can(principal('contributor'), 'issue:delete')).toBe(false);
   });
 
-  it('lets a member delete issues but not manage the organization', () => {
-    expect(can(principal('member'), 'issue:delete')).toBe(true);
+  it('lets a member manage workflow but reserves issue creation and deletion for admins', () => {
+    expect(can(principal('member'), 'issue:create')).toBe(false);
+    expect(can(principal('member'), 'issue:delete')).toBe(false);
+    expect(can(principal('member'), 'workflow:manage')).toBe(true);
     expect(can(principal('member'), 'org:manage')).toBe(false);
+  });
+
+  it('allows all roles to change status but only admins to set a completed status', () => {
+    for (const role of ['guest', 'contributor', 'member', 'admin'] as const) {
+      expect(can(principal(role), 'issue:status:update')).toBe(true);
+      expect(canSetIssueStatus(role, 'started')).toBe(true);
+      expect(canSetIssueStatus(role, 'completed')).toBe(role === 'admin');
+    }
+    expect(can(principal('admin'), 'issue:content:update')).toBe(true);
+    expect(can(principal('member'), 'issue:content:update')).toBe(false);
   });
 
   it('lets an admin manage the organization and its teams', () => {

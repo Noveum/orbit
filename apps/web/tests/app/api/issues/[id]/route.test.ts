@@ -199,6 +199,6 @@ describe('PATCH /api/issues/[id]', () => {
       contextFor(mine.issue.id),
     );
 
-    expect(response.status).toBe(404);
+    expect(response.status).toBe(403);
   });
 });

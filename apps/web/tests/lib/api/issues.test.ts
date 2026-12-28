@@ -199,7 +199,7 @@ describe('Issue Actor decorations', () => {
 
   it('keeps a removed member Human identity and only replaces the current assignee', async () => {
     const member = await addMember(workspace, 'member', { name: 'Former member' });
-    const created = await createIssue(member.principal, {
+    const created = await createIssue(workspace.admin, {
       teamId: workspace.teamId,
       title: 'Member work',
       assigneeId: member.user.id,

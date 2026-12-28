@@ -22,10 +22,16 @@ each role can do everything the one below it can.
 
 | Role | Can do |
 | --- | --- |
-| **Guest** | Read issues, projects and docs. Comment, react |
-| **Contributor** | Everything a guest can, plus create and update issues, upload attachments, manage their own views |
-| **Member** | Everything a contributor can, plus delete issues, delete anyone's comments, manage projects, cycles, milestones, labels, workflows, and write and publish docs |
-| **Admin** | Everything, plus invite and manage members, manage integrations and manage the workspace |
+| **Guest** | Read issues, projects and docs. Comment, react, and change task status except to a completed status |
+| **Contributor** | Everything a guest can, plus edit task fields except title and description, upload attachments, and manage their own views |
+| **Member** | Everything a contributor can, plus delete anyone's comments, manage projects, cycles, milestones, labels and workflows, write and publish docs, and invite members |
+| **Admin** | Everything, including creating and deleting tasks, editing task titles and descriptions, creating subtasks, and managing members, teams, integrations, AI settings and the workspace |
+
+Only Admins can create or delete tasks, edit titles and descriptions, create or
+link subtasks, or move a task into a completed status. Contributor and Member
+can still edit other task fields and move tasks through non-completed statuses.
+See [role permissions and implementation guidance](role-permissions.md) for the
+full task permission matrix and requirements for new task-creation features.
 
 Every authorization decision goes through `packages/shared/src/policy`, which is
 one file that both the server and the UI read. The server enforces it. The UI

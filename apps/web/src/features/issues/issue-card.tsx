@@ -71,6 +71,7 @@ export function IssueCard({
   const restricted = issue.canOpen === false;
   const { role } = useWorkspace();
   const editable = permissionsFor(role).includes('issue:update');
+  const statusEditable = permissionsFor(role).includes('issue:status:update');
   const warm = () => {
     if (!restricted) prefetch(issue.identifier);
   };
@@ -101,7 +102,7 @@ export function IssueCard({
           <StatusControl
             issue={issue}
             state={state}
-            disabled={dragging || restricted || !editable}
+            disabled={dragging || restricted || !statusEditable}
           />
         ) : null}
         {shows('identifier') ? (
