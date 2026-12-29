@@ -1370,14 +1370,14 @@ describe('database release', () => {
 
       const first = await releaseDatabase(urlFor(SCRATCH), MIGRATIONS);
       expect(first.mode).toBe(ledger === 'current' ? 'current' : 'baselined');
-      const second = await releaseDatabase(urlFor(SCRATCH), MIGRATIONS);
-      expect(second.mode).toBe('current');
-
       const tokens = await run(urlFor(SCRATCH), async (sql) => {
         await sql`delete from session where id = 'ended-login'`;
         return [...(await sql`select id, session_id from oauth_access_token`)];
       });
       expect(tokens).toEqual([{ id: 'session-token', session_id: 'ended-login' }]);
+
+      const second = await releaseDatabase(urlFor(SCRATCH), MIGRATIONS);
+      expect(second.mode).toBe('current');
     }, 60_000);
   }
 
