@@ -48,7 +48,7 @@ export const analyticsFocusSchema = z.object({
 });
 
 export const analyticsDrilldownCohortSchema = z.object({
-  cohort: z.string().trim().min(1).max(64),
+  cohort: z.string().trim().min(1).max(128),
   bucket: z.iso.date().optional(),
 });
 

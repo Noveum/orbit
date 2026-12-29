@@ -3,12 +3,14 @@ import {
   addMember,
   createWorkspace,
   resetDatabase,
+  stateNamed,
   type Workspace,
 } from '@orbit/core/test-support';
 import { db, schema } from '@orbit/db';
 import { analyticsQuerySchema } from '@orbit/shared/validators';
 import {
   analyticsDrilldownResponseSchema,
+  analyticsProjectsResponseSchema,
   analyticsSprintsResponseSchema,
 } from '../../../../src/features/analytics/contracts.ts';
 import { mockSession } from '../../../../tests-support.ts';
@@ -108,6 +110,42 @@ describe('analytics lens routes', () => {
     expect(await sprints.json()).toMatchObject({ lens: 'sprints' });
     expect(await projects.json()).toMatchObject({ lens: 'projects' });
     expect(await people.json()).toMatchObject({ lens: 'people' });
+  });
+
+  it('focuses a project and drills into the issues completed in a delivery bucket', async () => {
+    const { project } = await core.createProject(workspace.admin, {
+      name: 'Launch',
+      teamIds: [workspace.teamId],
+    });
+    const done = stateNamed(workspace, 'Done').id;
+    const issues = [
+      { title: 'Shipped launch work', projectId: project.id, stateId: done },
+      { title: 'Open launch work', projectId: project.id },
+      { title: 'Shipped elsewhere', stateId: done },
+    ];
+    for (const issue of issues) {
+      await core.createIssue(workspace.admin, { teamId: workspace.teamId, ...issue });
+    }
+
+    const response = await projectsRoute.GET(
+      request(`/api/analytics/projects?range=last_30_days&projectId=${project.id}`),
+    );
+    expect(response.status).toBe(200);
+    const { focused } = analyticsProjectsResponseSchema.parse(await response.json());
+    const bucket = focused?.delivery.find((point) => point.completedInBucket > 0);
+    if (bucket === undefined) throw new Error('Missing the completed delivery bucket.');
+
+    const params = new URLSearchParams({
+      range: 'last_30_days',
+      cohort: bucket.completedInBucketCohort.cohort,
+      bucket: bucket.date,
+    });
+    const evidence = await drilldownRoute.GET(request(`/api/analytics/drilldown?${params}`));
+    expect(evidence.status).toBe(200);
+    const page = analyticsDrilldownResponseSchema.parse(await evidence.json());
+
+    expect(bucket.completedInBucket).toBe(1);
+    expect(page.issues.map((issue) => issue.title)).toEqual(['Shipped launch work']);
   });
 
   it('returns a schema-valid empty sprint lens without a current or completed sprint', async () => {
