@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { boolean, index, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
-import { session, user } from './auth.ts';
+import { user } from './auth.ts';
 import { organization } from './org.ts';
 
 export const agentIdentity = pgTable(
@@ -63,7 +63,7 @@ export const oauthAccessToken = pgTable(
     userId: text('user_id').references(() => user.id, { onDelete: 'cascade' }),
     scopes: text('scopes').notNull(),
     mcpGrantId: text('mcp_grant_id'),
-    sessionId: text('session_id').references(() => session.id, { onDelete: 'cascade' }),
+    sessionId: text('session_id'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },

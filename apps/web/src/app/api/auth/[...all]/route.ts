@@ -4,12 +4,14 @@ import {
   bindAgentMcpCredential,
   bindMcpCredential,
   lockMcpOwner,
+  outlivesLoginSession,
+  sameLoginSession,
   unbindAgentMcpCredential,
   unbindMcpCredential,
   validateMcpGrant,
   verifyMcpTokenBinding,
 } from '@orbit/core';
-import { and, db, eq, gt, isNotNull, isNull, schema, type Transaction } from '@orbit/db';
+import { and, db, eq, gt, isNotNull, isNull, or, schema, type Transaction } from '@orbit/db';
 import { isDomainError } from '@orbit/shared/errors';
 import { randomUUIDv7, withDatabaseLogBoundary } from '@orbit/shared/utils';
 import {
@@ -185,6 +187,7 @@ interface McpTokenExchange {
   readonly userId: string;
   readonly clientId: string;
   readonly scopes: string;
+  readonly loginSessionId: string | null;
   readonly sourceRefreshToken: string | null;
   readonly authorizationCodeId: string | null;
   readonly pendingTokenHash: string;
@@ -381,6 +384,7 @@ async function authorizationCodeExchange(
         userId: grant.userId,
         clientId: grant.clientId,
         scopes: value.scope.join(' '),
+        loginSessionId: provider.data.sessionId,
         sourceRefreshToken: null,
         authorizationCodeId,
         pendingTokenHash,
@@ -422,8 +426,7 @@ async function refreshExchange(
         family.revoked !== null ||
         family.rotatedAt !== null ||
         family.expiresAt <= new Date() ||
-        family.sessionId === null ||
-        family.sessionId !== source.sessionId ||
+        !sameLoginSession(family.sessionId, source) ||
         family.clientId !== source.clientId ||
         family.userId !== userId ||
         family.referenceId !== binding.grantId ||
@@ -455,6 +458,7 @@ async function refreshExchange(
         userId,
         clientId: source.clientId,
         scopes: source.scopes,
+        loginSessionId: source.sessionId,
         sourceRefreshToken: binding.credential,
         authorizationCodeId: family.authorizationCodeId,
         pendingTokenHash,
@@ -464,22 +468,33 @@ async function refreshExchange(
   );
 }
 
-async function issuedProviderState(
+async function loginSessionIsActive(
   tx: Transaction,
-  exchange: McpTokenExchange,
   sessionId: string,
-  refreshToken: string | undefined,
-) {
+  userId: string,
+): Promise<boolean> {
   const [session] = await tx
     .select()
     .from(schema.session)
     .where(eq(schema.session.id, sessionId))
     .limit(1)
     .for('share');
+  return session !== undefined && session.userId === userId && session.expiresAt > new Date();
+}
+
+async function issuedProviderState(
+  tx: Transaction,
+  exchange: McpTokenExchange,
+  scopes: string,
+  refreshToken: string | undefined,
+) {
+  const { loginSessionId } = exchange;
+  if (loginSessionId === null) return null;
   if (
-    session === undefined ||
-    session.userId !== exchange.userId ||
-    session.expiresAt <= new Date()
+    !(
+      outlivesLoginSession(scopes) ||
+      (await loginSessionIsActive(tx, loginSessionId, exchange.userId))
+    )
   )
     return null;
   const [refresh] =
@@ -500,11 +515,11 @@ async function issuedProviderState(
       refresh.userId !== exchange.userId ||
       refresh.clientId !== exchange.clientId ||
       refresh.referenceId !== exchange.grantId ||
-      refresh.sessionId !== session.id)
+      !sameLoginSession(refresh.sessionId, { scopes, sessionId: loginSessionId }))
   )
     return null;
 
-  return { session, refresh };
+  return { loginSessionId, refresh };
 }
 
 async function persistIssuedMcpToken(
@@ -513,7 +528,7 @@ async function persistIssuedMcpToken(
   accessToken: string,
   refreshToken: string | undefined,
   payload: Awaited<ReturnType<typeof providerResource.verifyBearerToken>>,
-  { session, refresh }: NonNullable<Awaited<ReturnType<typeof issuedProviderState>>>,
+  { loginSessionId, refresh }: NonNullable<Awaited<ReturnType<typeof issuedProviderState>>>,
 ) {
   const pending = and(
     eq(schema.oauthProviderAccessToken.token, exchange.pendingTokenHash),
@@ -525,7 +540,12 @@ async function persistIssuedMcpToken(
       : eq(schema.oauthProviderAccessToken.refreshId, exchange.refreshId),
     eq(schema.oauthProviderAccessToken.clientId, exchange.clientId),
     eq(schema.oauthProviderAccessToken.userId, exchange.userId),
-    eq(schema.oauthProviderAccessToken.sessionId, session.id),
+    outlivesLoginSession(String(payload['scope']))
+      ? or(
+          isNull(schema.oauthProviderAccessToken.sessionId),
+          eq(schema.oauthProviderAccessToken.sessionId, loginSessionId),
+        )
+      : eq(schema.oauthProviderAccessToken.sessionId, loginSessionId),
     eq(schema.oauthProviderAccessToken.referenceId, exchange.grantId),
     isNotNull(schema.oauthProviderAccessToken.revoked),
     gt(schema.oauthProviderAccessToken.expiresAt, new Date()),
@@ -558,7 +578,7 @@ async function persistIssuedMcpToken(
       clientId: exchange.clientId,
       userId: exchange.userId,
       mcpGrantId: exchange.grantId,
-      sessionId: session.id,
+      sessionId: loginSessionId,
       scopes: String(payload['scope']),
       accessTokenExpiresAt: new Date((payload.exp ?? 0) * 1000),
       refreshTokenExpiresAt: refresh?.expiresAt ?? new Date(),
@@ -585,7 +605,7 @@ async function acceptIssuedMcpToken(
     payload.sub !== exchange.userId ||
     payload['client_id'] !== exchange.clientId ||
     payload['orbit_grant_id'] !== exchange.grantId ||
-    typeof payload['sid'] !== 'string' ||
+    (payload['sid'] != null && payload['sid'] !== exchange.loginSessionId) ||
     typeof payload['scope'] !== 'string' ||
     typeof payload.exp !== 'number'
   )
@@ -602,7 +622,7 @@ async function acceptIssuedMcpToken(
       await validateMcpGrant(tx, grant, exchange.kind);
       const source = await lockedRefreshSourceAfterRotation(tx, exchange);
       if (exchange.sourceRefreshToken !== null && source === null) return null;
-      const state = await issuedProviderState(tx, exchange, String(payload['sid']), refreshToken);
+      const state = await issuedProviderState(tx, exchange, String(payload['scope']), refreshToken);
       if (state === null) return null;
       const [issued] = await persistIssuedMcpToken(
         tx,

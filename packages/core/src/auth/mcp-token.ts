@@ -207,6 +207,35 @@ export async function validateMcpGrant(
   };
 }
 
+export function outlivesLoginSession(scopes: string): boolean {
+  return scopes.split(/\s+/).includes('offline_access');
+}
+
+export function sameLoginSession(
+  registeredSessionId: string | null,
+  token: Pick<typeof schema.oauthAccessToken.$inferSelect, 'scopes' | 'sessionId'>,
+): boolean {
+  return registeredSessionId === null
+    ? outlivesLoginSession(token.scopes)
+    : registeredSessionId === token.sessionId;
+}
+
+async function assertLoginSessionActive(
+  tx: Transaction,
+  userId: string | null,
+  sessionId: string,
+  now: Date,
+): Promise<void> {
+  const [session] = await tx
+    .select()
+    .from(schema.session)
+    .where(eq(schema.session.id, sessionId))
+    .limit(1)
+    .for('share');
+  if (session === undefined || session.userId !== userId || session.expiresAt <= now)
+    throw unauthorized('That access token is not valid.');
+}
+
 async function verifyMcpAccessOnlyRegistry(
   tx: Transaction,
   token: typeof schema.oauthAccessToken.$inferSelect,
@@ -240,7 +269,7 @@ async function verifyMcpAccessOnlyRegistry(
       family.expiresAt <= now ||
       family.clientId !== token.clientId ||
       family.userId !== token.userId ||
-      family.sessionId !== token.sessionId ||
+      !sameLoginSession(family.sessionId, token) ||
       family.referenceId !== grantId ||
       token.scopes
         .split(/\s+/)
@@ -263,7 +292,7 @@ async function verifyMcpAccessOnlyRegistry(
     access.expiresAt <= now ||
     access.clientId !== token.clientId ||
     access.userId !== token.userId ||
-    access.sessionId !== token.sessionId ||
+    !sameLoginSession(access.sessionId, token) ||
     access.referenceId !== grantId ||
     [...access.scopes].sort().join(' ') !==
       token.scopes.split(/\s+/).filter(Boolean).sort().join(' ')
@@ -280,14 +309,8 @@ export async function verifyMcpTokenBinding(
 ): Promise<McpAccessContext> {
   const invalid = unauthorized('That access token is not valid.');
   if (token.sessionId !== null) {
-    const [session] = await tx
-      .select()
-      .from(schema.session)
-      .where(eq(schema.session.id, token.sessionId))
-      .limit(1)
-      .for('share');
-    if (session === undefined || session.userId !== token.userId || session.expiresAt <= now)
-      throw invalid;
+    if (!outlivesLoginSession(token.scopes))
+      await assertLoginSessionActive(tx, token.userId, token.sessionId, now);
     if (token.refreshTokenExpiresAt > now) {
       const hash = createHash('sha256').update(token.refreshToken).digest('base64url');
       const [refresh] = await tx
@@ -303,7 +326,7 @@ export async function verifyMcpTokenBinding(
         refresh.expiresAt <= now ||
         refresh.clientId !== token.clientId ||
         refresh.userId !== token.userId ||
-        refresh.sessionId !== token.sessionId ||
+        !sameLoginSession(refresh.sessionId, token) ||
         refresh.referenceId !== grantId
       )
         throw invalid;

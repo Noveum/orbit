@@ -93,6 +93,7 @@ async function touchPasskeyLastUsed(body: unknown): Promise<void> {
 }
 
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
+const UNUSED_MCP_CONNECTION_MAX_AGE_SECONDS = 60 * 60 * 24 * 90;
 
 const SESSION_REVOKING_PATHS = new Set([
   '/revoke-session',
@@ -316,6 +317,7 @@ export const auth = betterAuth({
       clientRegistrationAllowedScopes: [...MCP_SCOPES],
       clientRegistrationAllowedResources: [mcpServerUrl()],
       enforcePerClientResources: true,
+      refreshTokenExpiresIn: UNUSED_MCP_CONNECTION_MAX_AGE_SECONDS,
       refreshTokenReuseInterval: 0,
       storeTokens: { hash: providerTokenHash },
       postLogin: {

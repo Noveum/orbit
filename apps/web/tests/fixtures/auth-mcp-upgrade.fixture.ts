@@ -16,6 +16,7 @@ const mode = z
     'provider-revoke',
     'replay',
     'session',
+    'session-offline',
     'session-read',
     'migration',
     'legacy-public',
@@ -82,6 +83,7 @@ const mode = z
   ])
   .parse(process.argv[2] ?? 'grant');
 const accessOnlyMode = [
+  'session',
   'replay-access-only',
   'replay-before-persist',
   'concurrent-access-only',
@@ -784,6 +786,12 @@ const authorizationExchange = {
   code_verifier: verifier,
   resource: `${origin}/mcp`,
 };
+async function signOut(): Promise<void> {
+  const signedOut = await routes.POST(
+    new Request(`${origin}/api/auth/sign-out`, { method: 'POST', headers, body: '{}' }),
+  );
+  assert.equal(signedOut.status, 200);
+}
 if (mode === 'concurrent-access-only') {
   const responses = await Promise.all([token(authorizationExchange), token(authorizationExchange)]);
   assert.ok(responses.some((response) => response.status === 400));
@@ -874,6 +882,18 @@ if (mode === 'replay-access-only') {
   await assert.rejects(
     verifyMcpAccessToken(accessOnly.access_token),
     'Authorization-code replay must also invalidate access-only credentials',
+  );
+  console.log(JSON.stringify({ completed: true, mode }));
+  await pool.end();
+  process.exit(0);
+}
+if (mode === 'session') {
+  const accessOnly = z.object({ access_token: z.string() }).parse(tokenResponse);
+  await verifyMcpAccessToken(accessOnly.access_token);
+  await signOut();
+  await assert.rejects(
+    verifyMcpAccessToken(accessOnly.access_token),
+    'Access without offline_access must stop after sign-out',
   );
   console.log(JSON.stringify({ completed: true, mode }));
   await pool.end();
@@ -1684,15 +1704,46 @@ if (mode === 'replay') {
   await pool.end();
   process.exit(0);
 }
-if (mode === 'session') {
-  const signedOut = await routes.POST(
-    new Request(`${origin}/api/auth/sign-out`, { method: 'POST', headers, body: '{}' }),
-  );
-  assert.equal(signedOut.status, 200);
-  await assert.rejects(
-    verifyMcpAccessToken(credentials.access_token),
-    'Session-bound MCP access must stop after sign-out',
-  );
+if (mode === 'session-offline') {
+  const renew = (refreshToken: string) =>
+    token({
+      grant_type: 'refresh_token',
+      refresh_token: refreshToken,
+      resource: `${origin}/mcp`,
+    });
+  await db.update(schema.session).set({ expiresAt: new Date(Date.now() - 1000) });
+  await verifyMcpAccessToken(credentials.access_token);
+  const afterExpiry = await renew(credentials.refresh_token);
+  assert.equal(afterExpiry.status, 200, 'Renewal must survive an expired browser login');
+  let current = tokenSchema.parse(await afterExpiry.json());
+  await db.update(schema.session).set({ expiresAt: new Date(Date.now() + 3_600_000) });
+  await signOut();
+  assert.equal((await db.select().from(schema.session)).length, 0);
+  await verifyMcpAccessToken(current.access_token);
+  const providerHash = (value: string) => createHash('sha256').update(value).digest('base64url');
+  const { unbindMcpCredential } = await import('@orbit/core');
+  for (let renewal = 0; renewal < 2; renewal += 1) {
+    const response = await renew(current.refresh_token);
+    assert.equal(response.status, 200, 'Renewal must survive a deleted browser login');
+    current = tokenSchema.parse(await response.json());
+    assert.equal((await verifyMcpAccessToken(current.access_token)).grantId, access.grantId);
+    const raw = unbindMcpCredential(current.refresh_token, process.env['BETTER_AUTH_SECRET'] ?? '');
+    assert.ok(raw);
+    const family = eq(schema.oauthProviderRefreshToken.token, providerHash(raw.credential));
+    const [stored] = await db.select().from(schema.oauthProviderRefreshToken).where(family);
+    assert.ok(stored);
+    const remainingDays = (stored.expiresAt.getTime() - Date.now()) / 86_400_000;
+    assert.ok(remainingDays > 89.9 && remainingDays <= 90, 'Each renewal restarts 90 days');
+    const nearlyUnused = new Date(Date.now() + 60_000);
+    await db
+      .update(schema.oauthProviderRefreshToken)
+      .set({ expiresAt: nearlyUnused })
+      .where(family);
+    await db.update(schema.oauthAccessToken).set({ refreshTokenExpiresAt: nearlyUnused });
+  }
+  await revokeMcpGrant(access.grantId, workspace.adminUser.id);
+  await assert.rejects(verifyMcpAccessToken(current.access_token));
+  assert.equal((await renew(current.refresh_token)).status, 400);
   console.log(JSON.stringify({ completed: true, mode }));
   await pool.end();
   process.exit(0);
