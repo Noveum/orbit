@@ -8,6 +8,7 @@ describe('patched MCP OAuth integration', () => {
     'provider-revoke',
     'replay',
     'session',
+    'session-offline',
     'session-read',
     'migration',
     'legacy-public',

@@ -515,6 +515,32 @@ async function reconcileMcpGrantContract(
   if (index?.present === true) await tx.unsafe(statement);
 }
 
+function mcpTokenSessionDropStatement(migrations: readonly MigrationMeta[]): string | undefined {
+  return migrations
+    .flatMap((migration) => migration.sql)
+    .find((statement) =>
+      /^\s*alter\s+table\s+"oauth_access_token"\s+drop\s+constraint\s+"oauth_access_token_session_id_session_id_fk"\s*;?\s*$/iu.test(
+        statement,
+      ),
+    );
+}
+
+async function reconcileMcpTokenSession(
+  tx: postgres.TransactionSql,
+  migrations: readonly MigrationMeta[],
+): Promise<void> {
+  const statement = mcpTokenSessionDropStatement(migrations);
+  if (statement === undefined) return;
+  const [constraint] = await tx<{ present: boolean }[]>`
+    select exists (
+      select 1 from pg_constraint
+      where conname = 'oauth_access_token_session_id_session_id_fk'
+        and conrelid = to_regclass('public.oauth_access_token')
+    ) as present
+  `;
+  if (constraint?.present === true) await tx.unsafe(statement);
+}
+
 function declaredTableCount(live: Awaited<ReturnType<typeof liveCatalog>>): number {
   const expectedNames = new Set(expectedCatalog(schema).tables.map((table) => table.name));
   return live.tables.filter((table) => expectedNames.has(table.name)).length;
@@ -616,6 +642,7 @@ export async function releaseDatabase(
     const actorArtifacts = humanActorArtifacts(migrations);
     await sql.begin(async (tx) => {
       await reconcileMcpGrantContract(tx, migrations);
+      await reconcileMcpTokenSession(tx, migrations);
       if (
         actorArtifacts !== undefined &&
         !(await humanActorArtifactsAreValid(tx, actorArtifacts))

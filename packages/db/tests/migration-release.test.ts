@@ -1328,6 +1328,59 @@ describe('database release', () => {
     }
   }, 60_000);
 
+  for (const ledger of ['missing', 'prefix', 'current'] as const) {
+    it(`keeps an MCP token after its login is deleted when the ledger is ${ledger}`, async () => {
+      await resetScratch();
+      await migrateScratch();
+      const migrations = readMigrationFiles({ migrationsFolder: MIGRATIONS });
+      const dropsSession = migrations.find((migration) =>
+        migration.sql.some((statement) =>
+          statement.includes('DROP CONSTRAINT "oauth_access_token_session_id_session_id_fk"'),
+        ),
+      );
+      if (dropsSession === undefined) throw new Error('The session migration is missing.');
+      await run(urlFor(SCRATCH), async (sql) => {
+        await sql`
+          alter table oauth_access_token add constraint oauth_access_token_session_id_session_id_fk
+            foreign key (session_id) references session (id) on delete cascade
+        `;
+        await sql`insert into "user" (id, name, email, handle) values ('session-owner', 'Owner', 'session@example.com', 'session-owner')`;
+        await sql`
+          insert into session (id, token, user_id, expires_at, updated_at)
+          values ('ended-login', 'ended-login-token', 'session-owner', now() + interval '7 days', now())
+        `;
+        await sql`
+          insert into oauth_application (id, name, client_id, redirect_urls, type)
+          values ('session-app', 'Client', 'session-client', 'https://example.com/callback', 'public')
+        `;
+        await sql`
+          insert into oauth_access_token (
+            id, access_token, refresh_token, access_token_expires_at, refresh_token_expires_at, client_id, user_id, session_id, scopes
+          ) values ('session-token', 'access', 'refresh', now() + interval '1 hour', now() + interval '90 days',
+            'session-client', 'session-owner', 'ended-login', 'orbit.read offline_access')
+        `;
+        if (ledger === 'missing') await sql`drop schema drizzle cascade`;
+        if (ledger === 'prefix') {
+          await sql`
+            delete from drizzle.__drizzle_migrations
+            where created_at >= ${dropsSession.folderMillis}
+          `;
+        }
+      });
+
+      const first = await releaseDatabase(urlFor(SCRATCH), MIGRATIONS);
+      expect(first.mode).toBe(ledger === 'current' ? 'current' : 'baselined');
+      const tokens = await run(urlFor(SCRATCH), async (sql) => {
+        await sql`delete from session where id = 'ended-login'`;
+        return [...(await sql`select id, session_id from oauth_access_token`)];
+      });
+      expect(tokens).toEqual([{ id: 'session-token', session_id: 'ended-login' }]);
+
+      const second = await releaseDatabase(urlFor(SCRATCH), MIGRATIONS);
+      expect(second.mode).toBe('current');
+    }, 60_000);
+  }
+
   it('runs a pending table-drop migration instead of baselining it away', async () => {
     await resetScratch();
     const migrations = readMigrationFiles({ migrationsFolder: MIGRATIONS });
