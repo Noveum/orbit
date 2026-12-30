@@ -134,6 +134,10 @@ describe('analytics lens routes', () => {
     const { focused } = analyticsProjectsResponseSchema.parse(await response.json());
     const bucket = focused?.delivery.find((point) => point.completedInBucket > 0);
     if (bucket === undefined) throw new Error('Missing the completed delivery bucket.');
+    expect(bucket.completedInBucketCohort).toEqual({
+      cohort: `project-delivery-completed-bucket:${project.id}`,
+      bucket: bucket.date,
+    });
 
     const params = new URLSearchParams({
       range: 'last_30_days',
