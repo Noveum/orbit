@@ -265,6 +265,13 @@ export function configuredEmailDomains(): string[] {
   return parseDomainList(process.env['ALLOWED_EMAIL_DOMAINS'], 'ALLOWED_EMAIL_DOMAINS');
 }
 
+export function qualifiesForInstance(email: string): boolean {
+  const allowed = configuredEmailDomains();
+  if (allowed.length === 0) return true;
+  const domain = emailDomain(email);
+  return domain !== null && allowed.includes(domain);
+}
+
 export function assertEmailDomainAllowed(
   email: string,
   organization: Pick<OrganizationRow, 'allowedEmailDomains'> | null = null,

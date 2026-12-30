@@ -137,9 +137,10 @@ them, so an open instance is still one tenant per workspace.
 
 `ALLOWED_EMAIL_DOMAINS` closes that door. It is enforced on invite creation, on
 user creation and when a sign-in code is requested, so it covers every provider
-rather than just invites, and it is checked again on every session so an address
-that stops qualifying loses access. A refused address is told so, rather than
-being left waiting for a code that will never arrive.
+rather than just invites, and it is checked again on every session, and on every
+MCP call and renewal, so an address that stops qualifying loses access. A refused
+address is told so, rather than being left waiting for a code that will never
+arrive.
 
 Set it when an instance should only admit one organisation. A value that is set
 but names no domain, such as a bare `@`, is refused rather than read as no

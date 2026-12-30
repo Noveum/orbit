@@ -203,6 +203,31 @@ describe('recordMcpGrant', () => {
 });
 
 describe('verifyMcpAccessToken with a grant', () => {
+  it('refuses a member whose address stops qualifying and accepts them again', async () => {
+    const previous = process.env['ALLOWED_EMAIL_DOMAINS'];
+    const clientId = await createClient();
+    const userId = workspace.adminUser.id;
+    await recordMcpGrant({
+      clientId,
+      userId,
+      organizationId: workspace.organizationId,
+      scopes: SCOPES,
+    });
+    const token = await issueToken(clientId, userId, new Date(Date.now() + 3_600_000));
+    const ownDomain = workspace.adminUser.email.split('@')[1] ?? '';
+    try {
+      process.env['ALLOWED_EMAIL_DOMAINS'] = `elsewhere.example,${ownDomain}`;
+      expect((await verifyMcpAccessToken(token)).userId).toBe(userId);
+      process.env['ALLOWED_EMAIL_DOMAINS'] = 'elsewhere.example';
+      await expect(verifyMcpAccessToken(token)).rejects.toMatchObject({ code: 'unauthorized' });
+      process.env['ALLOWED_EMAIL_DOMAINS'] = '';
+      expect((await verifyMcpAccessToken(token)).userId).toBe(userId);
+    } finally {
+      if (previous === undefined) delete process.env['ALLOWED_EMAIL_DOMAINS'];
+      else process.env['ALLOWED_EMAIL_DOMAINS'] = previous;
+    }
+  });
+
   it('lets a legacy owner disconnect after leaving the workspace', async () => {
     const clientId = await createClient();
     const grantId = await recordMcpGrant({

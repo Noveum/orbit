@@ -9,6 +9,7 @@ import {
 } from '@orbit/shared/validators';
 import { type Executor, newId } from '../internal.ts';
 import { resolvePrincipal } from '../org/member-service.ts';
+import { qualifiesForInstance } from '../org/organization-service.ts';
 import {
   agentConsentScopes,
   validateAgentMcpGrant,
@@ -158,6 +159,12 @@ export async function validateMcpGrant(
   const invalid = unauthorized('Reconnect Orbit to continue.');
   if (grant.revokedAt !== null || grant.identityKind !== kind) throw invalid;
   await assertMcpClientActive(tx, grant.clientId);
+  const [owner] = await tx
+    .select({ email: schema.user.email })
+    .from(schema.user)
+    .where(eq(schema.user.id, grant.userId))
+    .limit(1);
+  if (owner === undefined || !qualifiesForInstance(owner.email)) throw invalid;
   let identity: McpIdentity = { kind: 'legacy' };
   if (kind === 'agent') {
     if (!isAgentMcpEnabled() || grant.agentIdentityId === null || grant.ownerMemberId === null)
