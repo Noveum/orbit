@@ -25,6 +25,7 @@ describe('patched MCP OAuth integration', () => {
     'modern-basic',
     'modern-basic-post',
     'registration',
+    'email-domain',
     'legacy-mixed',
     'legacy-late-mixed',
     'legacy-mixed-custom',

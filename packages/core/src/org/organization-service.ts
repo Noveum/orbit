@@ -265,6 +265,14 @@ export function configuredEmailDomains(): string[] {
   return parseDomainList(process.env['ALLOWED_EMAIL_DOMAINS'], 'ALLOWED_EMAIL_DOMAINS');
 }
 
+function isDomainPermitted(domain: string | null, allowed: readonly string[]): boolean {
+  return allowed.length === 0 || (domain !== null && allowed.includes(domain));
+}
+
+export function qualifiesForInstance(email: string): boolean {
+  return isDomainPermitted(emailDomain(email), configuredEmailDomains());
+}
+
 export function assertEmailDomainAllowed(
   email: string,
   organization: Pick<OrganizationRow, 'allowedEmailDomains'> | null = null,
@@ -275,8 +283,7 @@ export function assertEmailDomainAllowed(
     normalizeDomains(organization?.allowedEmailDomains ?? []),
   ];
   for (const allowed of lists) {
-    if (allowed.length === 0) continue;
-    if (domain !== null && allowed.includes(domain)) continue;
+    if (isDomainPermitted(domain, allowed)) continue;
     throw forbidden(`${domain ?? email} is not an allowed email domain.`, {
       details: { domain, allowed },
     });

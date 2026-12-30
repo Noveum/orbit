@@ -33,6 +33,7 @@ const mode = z
     'modern-basic',
     'modern-basic-post',
     'registration',
+    'email-domain',
     'legacy-mixed',
     'legacy-late-mixed',
     'legacy-mixed-custom',
@@ -1663,6 +1664,24 @@ if (mode === 'provider-revoke') {
     resource: `${origin}/mcp`,
   });
   assert.equal(denied.status, 400);
+  console.log(JSON.stringify({ completed: true, mode }));
+  await pool.end();
+  process.exit(0);
+}
+if (mode === 'email-domain') {
+  const renew = () =>
+    token({
+      grant_type: 'refresh_token',
+      refresh_token: credentials.refresh_token,
+      resource: `${origin}/mcp`,
+    });
+  await verifyMcpAccessToken(credentials.access_token);
+  process.env['ALLOWED_EMAIL_DOMAINS'] = 'elsewhere.example';
+  await assert.rejects(verifyMcpAccessToken(credentials.access_token));
+  const refused = await renew();
+  assert.ok(refused.status >= 400 && refused.status < 500, `Renewal answered ${refused.status}`);
+  process.env['ALLOWED_EMAIL_DOMAINS'] = '';
+  await verifyMcpAccessToken(credentials.access_token);
   console.log(JSON.stringify({ completed: true, mode }));
   await pool.end();
   process.exit(0);
