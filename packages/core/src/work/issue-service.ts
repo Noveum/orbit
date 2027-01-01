@@ -2506,10 +2506,7 @@ function decodeCursor(cursor: string): { value: string | number; id: string } {
 }
 
 export type TrimmedIssueColumn =
-  | 'organizationId'
-  | 'description'
-  | 'estimatePointId'
-  | 'stateEnteredAt';
+  'organizationId' | 'description' | 'estimatePointId' | 'stateEnteredAt';
 
 export type IssueListRow = Omit<IssueRow, TrimmedIssueColumn> &
   Partial<Pick<IssueRow, TrimmedIssueColumn>>;

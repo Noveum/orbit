@@ -13,8 +13,7 @@ import {
 import { z } from 'zod';
 
 export type AnalyticsSearchParams =
-  | URLSearchParams
-  | Readonly<Record<string, string | string[] | undefined>>;
+  URLSearchParams | Readonly<Record<string, string | string[] | undefined>>;
 
 const defaultAnalyticsQuery = analyticsQuerySchema.parse({});
 const defaultInsightConfig = insightConfigSchema.parse({});

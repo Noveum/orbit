@@ -325,8 +325,7 @@ export interface NormalizedGithubCheckReconciliationTrigger {
 }
 
 export type NormalizedGithubCheck =
-  | NormalizedGithubCheckContext
-  | NormalizedGithubCheckReconciliationTrigger;
+  NormalizedGithubCheckContext | NormalizedGithubCheckReconciliationTrigger;
 
 export type GithubCheckNormalizationFailureCode =
   | 'invalid_payload'

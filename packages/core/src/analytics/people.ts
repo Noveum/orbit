@@ -34,11 +34,7 @@ export interface PeopleAnalyticsContext extends AnalyticsServiceContext {
 
 export type PersonStatus = 'current' | 'former' | 'deleted' | 'unassigned';
 export type PersonAttributionCoverage =
-  | 'captured'
-  | 'reconstructed'
-  | 'current_assignee'
-  | 'mixed'
-  | 'unavailable';
+  'captured' | 'reconstructed' | 'current_assignee' | 'mixed' | 'unavailable';
 
 export interface AnalyticsPerson {
   readonly id: string;

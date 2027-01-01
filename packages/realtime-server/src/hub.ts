@@ -151,8 +151,7 @@ type IssueBinding =
 type BoundIssue = Extract<IssueBinding, { readonly kind: 'issue' }>;
 
 type ActionAudience =
-  | { readonly allowed: false }
-  | { readonly allowed: true; readonly teamId: string | null };
+  { readonly allowed: false } | { readonly allowed: true; readonly teamId: string | null };
 
 type IssueDeletePreparation =
   | { readonly kind: 'none' }

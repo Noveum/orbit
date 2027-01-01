@@ -18,8 +18,7 @@ export interface IssueWhereInput {
 }
 
 export type IssueVisibilityScope =
-  | { readonly kind: 'workspace' }
-  | { readonly kind: 'teams'; readonly teamIds: readonly string[] };
+  { readonly kind: 'workspace' } | { readonly kind: 'teams'; readonly teamIds: readonly string[] };
 
 export function issueVisibilityScope(principal: Principal): IssueVisibilityScope {
   return principal.role === 'admin'

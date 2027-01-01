@@ -44,13 +44,7 @@ interface OrbitManifest {
 }
 
 type SubmissionStatus =
-  | 'planned'
-  | 'submitted'
-  | 'pending'
-  | 'live'
-  | 'blocked'
-  | 'deferred'
-  | 'skipped';
+  'planned' | 'submitted' | 'pending' | 'live' | 'blocked' | 'deferred' | 'skipped';
 
 interface SubmissionChannel {
   readonly id: string;
