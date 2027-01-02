@@ -24,7 +24,7 @@ import { DOC_KINDS, DOC_VISIBILITIES } from '@orbit/shared/constants';
 import { conflict, notFound, validationFailed } from '@orbit/shared/errors';
 import type { Principal } from '@orbit/shared/policy';
 import { docCommentUrl, docUrl } from '@orbit/shared/utils';
-import { DOC_CONTENT_LIMIT } from '@orbit/shared/validators';
+import { DOC_CONTENT_LIMIT, docSectionSchema } from '@orbit/shared/validators';
 import { z } from 'zod';
 import { resolveDocCollectionId, resolveProject } from '../resolve.ts';
 import { defineTool, publish } from './support.ts';
@@ -37,6 +37,22 @@ const visibilityRef = z
   .enum(DOC_VISIBILITIES)
   .describe(
     'Who can reach the document. "workspace" is in-app, "members" is a signed-in published URL, "link" and "public" are on the web.',
+  );
+
+const sectionRef = z
+  .strictObject({
+    heading: docSectionSchema.shape.heading.describe(
+      'The heading line as written in the document, # marks included, for example "## Changelog". It must match exactly one heading.',
+    ),
+    content: docSectionSchema.shape.content.describe(
+      'Markdown that takes the place of the section, heading line included. Leave the heading out and it is removed.',
+    ),
+    until: docSectionSchema.shape.until.describe(
+      'Where the section stops. "next_heading" stops before the next heading of the same or a higher level, "end" runs to the end of the document.',
+    ),
+  })
+  .describe(
+    'Replaces one section of a Markdown document and leaves everything around it as it is. Use it instead of content, never with it.',
   );
 
 interface DocSummary {
@@ -275,7 +291,7 @@ export function registerDocTools(server: McpServer, principal: Principal, appUrl
       name: 'update_doc',
       title: 'Update a document',
       description:
-        'Change a document title, body, collection, parent, project or visibility. Only the fields you pass are touched. Filing a document under a collection detaches it from any project, and attaching it to a project unfiles it.',
+        'Change a document title, body, collection, parent, project or visibility. Only the fields you pass are touched. To change part of a long Markdown document, pass section instead of resending the whole body as content. Filing a document under a collection detaches it from any project, and attaching it to a project unfiles it.',
       readOnly: false,
       openWorld: true,
       inputSchema: {
@@ -286,6 +302,7 @@ export function registerDocTools(server: McpServer, principal: Principal, appUrl
           .max(DOC_CONTENT_LIMIT)
           .optional()
           .describe('Replaces the whole Markdown body, or the whole HTML page.'),
+        section: sectionRef.optional(),
         project: z
           .string()
           .min(1)
@@ -316,6 +333,7 @@ export function registerDocTools(server: McpServer, principal: Principal, appUrl
       const saved = await updateDoc(principal, id, {
         ...(args.title === undefined ? {} : { title: args.title }),
         ...(args.content === undefined ? {} : { content: args.content }),
+        ...(args.section === undefined ? {} : { section: args.section }),
         ...(projectId === undefined ? {} : { projectId }),
         ...(collectionId === undefined ? {} : { collectionId }),
         ...(parentId === undefined ? {} : { parentId }),

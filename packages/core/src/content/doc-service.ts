@@ -45,6 +45,7 @@ import {
 } from '@orbit/shared/utils';
 import {
   DOC_TITLE_LIMIT,
+  type DocUpdateInput,
   docAccessSetSchema,
   docCollectionCreateSchema,
   docCollectionUpdateSchema,
@@ -73,6 +74,7 @@ import {
 import { findPrincipal } from '../org/member-service.ts';
 import { buildSyncAction } from '../realtime/publisher.ts';
 import { nextSyncId } from '../sync/sync-id.ts';
+import { docContentEdit } from './doc-section.ts';
 
 const DOC_EXCERPT_LENGTH = 400;
 const DOC_SNIPPET_LEAD = 48;
@@ -1383,6 +1385,16 @@ async function staleDocError(tx: Executor, docId: string): Promise<DomainError> 
   });
 }
 
+async function assertSectionBuiltOnRead(
+  tx: Executor,
+  current: DocRow,
+  { section, baseRevision = current.revision }: DocUpdateInput,
+): Promise<void> {
+  if (section !== undefined && baseRevision !== current.revision) {
+    throw await staleDocError(tx, current.id);
+  }
+}
+
 async function requireSavedDoc(
   tx: Executor,
   docId: string,
@@ -1411,7 +1423,8 @@ export async function updateDoc(
   input: unknown,
 ): Promise<SavedDoc> {
   assertCan(principal, 'doc:write');
-  const { baseRevision, ...parsed } = docUpdateSchema.parse(input);
+  const patch = docUpdateSchema.parse(input);
+  const { baseRevision: _baseRevision, section: _section, ...parsed } = patch;
   if (parsed.visibility !== undefined && isExternallyShared(parsed.visibility)) {
     assertCan(principal, 'doc:publish');
   }
@@ -1423,6 +1436,8 @@ export async function updateDoc(
     if (current.archivedAt !== null) throw conflict('That doc is archived.');
     if (parsed.visibility !== undefined) assertMayShare(principal, current);
     await assertPlacement(tx, principal, parsed, docId);
+    await assertSectionBuiltOnRead(tx, current, patch);
+    const { content, baseRevision } = docContentEdit(current, patch);
 
     const placement = touchesPlacement(parsed)
       ? await resolvePlacement(tx, principal, placementOf(current), parsed)
@@ -1433,7 +1448,8 @@ export async function updateDoc(
       .update(schema.doc)
       .set({
         ...parsed,
-        ...contentRevisionBump(parsed.content),
+        content,
+        ...contentRevisionBump(content),
         ...placement,
         ...(samePlacement(placement, placementOf(current))
           ? {}
