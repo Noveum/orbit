@@ -3,8 +3,7 @@ import type { DocSectionInput } from '@orbit/shared/validators';
 import { Lexer } from 'marked';
 
 const LINE_BREAK = /\r\n|\r|\n/g;
-const TRAILING_BREAKS = /\n{0,2}$/;
-const BLANK_LINE_BREAKS = 2;
+const LONGEST_BLANK_LINE_ENDING = 4;
 
 interface PlacedHeading {
   readonly level: number;
@@ -52,9 +51,11 @@ function onlyMatch(headings: readonly PlacedHeading[], heading: string): PlacedH
 
 function blankLineBetween(content: string, rest: string, source: string): string {
   if (content.length === 0 || rest.length === 0) return '';
-  const present = TRAILING_BREAKS.exec(withUnixBreaks(content))?.[0].length ?? 0;
   const lineBreak = source.match(LINE_BREAK)?.[0] ?? '\n';
-  return lineBreak.repeat(BLANK_LINE_BREAKS - present);
+  const ending = content.slice(-LONGEST_BLANK_LINE_ENDING);
+  let added = '';
+  while (!withUnixBreaks(ending + added).endsWith('\n\n')) added += lineBreak;
+  return added;
 }
 
 export function replaceMarkdownSection(source: string, section: DocSectionInput): string {

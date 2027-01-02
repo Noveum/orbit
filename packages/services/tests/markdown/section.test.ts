@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { replaceMarkdownSection } from '../../src/markdown/index.ts';
+import { renderMarkdownWithHeadingIds, replaceMarkdownSection } from '../../src/markdown/index.ts';
 
 const BEFORE = '# Guide  \n\n\n*  odd   spacing\t\n\n## Setup\n\nRun it.\n\n';
 const CHANGELOG = '## Changelog\n\n- old entry\n\n### Older\n\n- older entry\n\n';
@@ -72,6 +72,32 @@ describe('replaceMarkdownSection', () => {
       replaceMarkdownSection(source, { heading: '## Log', content, until: 'next_heading' }),
     ).toBe(`${content}${gap}${['Next', '----', 'tail'].join(eol)}`);
   });
+
+  it.each(['\n', '\r', '\r\n'])(
+    'keeps the next heading apart whatever break the content ends with, in a document using %j',
+    (eol) => {
+      const after = ['Next', '----', 'tail'].join(eol);
+      const source = ['## Log', '', 'old', '', after].join(eol);
+      for (const ending of ['', '\n', '\r', '\r\n', '\n\r', '\r\r', '\r\n\r', ' \r']) {
+        const content = `## Log\n\nnew${ending}`;
+        const edited = replaceMarkdownSection(source, {
+          heading: '## Log',
+          content,
+          until: 'next_heading',
+        });
+        expect(edited.startsWith(content)).toBe(true);
+        expect(edited.endsWith(after)).toBe(true);
+        expect(renderMarkdownWithHeadingIds(edited)).toContain('<h2 id="next">Next</h2>');
+        expect(
+          replaceMarkdownSection(edited, {
+            heading: '## Next',
+            content: '## Next',
+            until: 'next_heading',
+          }),
+        ).toBe(`${edited.slice(0, -after.length)}## Next`);
+      }
+    },
+  );
 
   it('removes the section when the content is empty', () => {
     expect(
