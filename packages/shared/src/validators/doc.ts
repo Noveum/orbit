@@ -10,6 +10,8 @@ import { booleanFlag } from './issue.ts';
 
 export const DOC_CONTENT_LIMIT = 5_000_000;
 export const DOC_TITLE_LIMIT = 200;
+export const DOC_SECTION_HEADING_LIMIT = 1000;
+export const DOC_SECTION_ENDS = ['next_heading', 'end'] as const;
 
 export const docContentSchema = z.string().max(DOC_CONTENT_LIMIT, {
   message: 'This document is too long to save. Split it into linked pages.',
@@ -36,10 +38,23 @@ export const docCreateSchema = z
   })
   .refine(livesInOnePlace, { message: ONE_HOME_MESSAGE, path: ['collectionId'] });
 
+export const docSectionSchema = z.strictObject({
+  heading: z
+    .string()
+    .trim()
+    .max(DOC_SECTION_HEADING_LIMIT)
+    .regex(/^#{1,6}[ \t]+[^\r\n]+$/, {
+      message: 'Write the heading as one line with its # marks, for example "## Changelog".',
+    }),
+  content: docContentSchema,
+  until: z.enum(DOC_SECTION_ENDS).default('next_heading'),
+});
+
 export const docUpdateSchema = z
   .object({
     title: z.string().trim().min(1).max(DOC_TITLE_LIMIT),
     content: docContentSchema,
+    section: docSectionSchema,
     baseRevision: z.number().int().nonnegative(),
     projectId: idSchema.nullable(),
     collectionId: idSchema.nullable(),
@@ -47,7 +62,11 @@ export const docUpdateSchema = z
     visibility: z.enum(DOC_VISIBILITIES),
   })
   .partial()
-  .refine(livesInOnePlace, { message: ONE_HOME_MESSAGE, path: ['collectionId'] });
+  .refine(livesInOnePlace, { message: ONE_HOME_MESSAGE, path: ['collectionId'] })
+  .refine((patch) => patch.content === undefined || patch.section === undefined, {
+    message: 'Send the whole content or one section, not both.',
+    path: ['section'],
+  });
 
 export const docDuplicateSchema = z.object({
   title: z.string().trim().min(1).max(DOC_TITLE_LIMIT).optional(),
@@ -114,6 +133,7 @@ export const docCollectionCreateSchema = z.object({
 export const docCollectionUpdateSchema = docCollectionCreateSchema.partial();
 
 export type DocCreateInput = z.infer<typeof docCreateSchema>;
+export type DocSectionInput = z.infer<typeof docSectionSchema>;
 export type DocUpdateInput = z.infer<typeof docUpdateSchema>;
 export type DocMoveInput = z.infer<typeof docMoveSchema>;
 export type DocFilterInput = z.infer<typeof docFilterSchema>;

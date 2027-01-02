@@ -73,6 +73,7 @@ import {
 import { findPrincipal } from '../org/member-service.ts';
 import { buildSyncAction } from '../realtime/publisher.ts';
 import { nextSyncId } from '../sync/sync-id.ts';
+import { docContentEdit } from './doc-section.ts';
 
 const DOC_EXCERPT_LENGTH = 400;
 const DOC_SNIPPET_LEAD = 48;
@@ -1411,7 +1412,8 @@ export async function updateDoc(
   input: unknown,
 ): Promise<SavedDoc> {
   assertCan(principal, 'doc:write');
-  const { baseRevision, ...parsed } = docUpdateSchema.parse(input);
+  const patch = docUpdateSchema.parse(input);
+  const { baseRevision: _baseRevision, section: _section, ...parsed } = patch;
   if (parsed.visibility !== undefined && isExternallyShared(parsed.visibility)) {
     assertCan(principal, 'doc:publish');
   }
@@ -1423,6 +1425,7 @@ export async function updateDoc(
     if (current.archivedAt !== null) throw conflict('That doc is archived.');
     if (parsed.visibility !== undefined) assertMayShare(principal, current);
     await assertPlacement(tx, principal, parsed, docId);
+    const { content, baseRevision } = docContentEdit(current, patch);
 
     const placement = touchesPlacement(parsed)
       ? await resolvePlacement(tx, principal, placementOf(current), parsed)
@@ -1433,7 +1436,8 @@ export async function updateDoc(
       .update(schema.doc)
       .set({
         ...parsed,
-        ...contentRevisionBump(parsed.content),
+        content,
+        ...contentRevisionBump(content),
         ...placement,
         ...(samePlacement(placement, placementOf(current))
           ? {}
