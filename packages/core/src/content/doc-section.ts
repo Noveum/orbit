@@ -18,6 +18,6 @@ export function docContentEdit(
   }
   return {
     content: docContentSchema.parse(replaceMarkdownSection(current.content, section)),
-    baseRevision: baseRevision ?? current.revision,
+    baseRevision: current.revision,
   };
 }

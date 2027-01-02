@@ -45,6 +45,7 @@ import {
 } from '@orbit/shared/utils';
 import {
   DOC_TITLE_LIMIT,
+  type DocUpdateInput,
   docAccessSetSchema,
   docCollectionCreateSchema,
   docCollectionUpdateSchema,
@@ -1384,6 +1385,16 @@ async function staleDocError(tx: Executor, docId: string): Promise<DomainError> 
   });
 }
 
+async function assertSectionBuiltOnRead(
+  tx: Executor,
+  current: DocRow,
+  { section, baseRevision = current.revision }: DocUpdateInput,
+): Promise<void> {
+  if (section !== undefined && baseRevision !== current.revision) {
+    throw await staleDocError(tx, current.id);
+  }
+}
+
 async function requireSavedDoc(
   tx: Executor,
   docId: string,
@@ -1425,6 +1436,7 @@ export async function updateDoc(
     if (current.archivedAt !== null) throw conflict('That doc is archived.');
     if (parsed.visibility !== undefined) assertMayShare(principal, current);
     await assertPlacement(tx, principal, parsed, docId);
+    await assertSectionBuiltOnRead(tx, current, patch);
     const { content, baseRevision } = docContentEdit(current, patch);
 
     const placement = touchesPlacement(parsed)

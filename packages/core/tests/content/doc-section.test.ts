@@ -41,16 +41,37 @@ async function expectUntouched(doc: Awaited<ReturnType<typeof newDoc>>) {
   expect(await listDocVersions(workspace.admin, doc.id)).toHaveLength(1);
 }
 
-async function waitUntilBlockedBy(observer: postgres.Sql, pid: number): Promise<boolean> {
+async function waitUntilBlockedBy(observer: postgres.Sql, pid: number): Promise<void> {
   for (let attempt = 0; attempt < 500; attempt += 1) {
     const [row] = await observer<{ waiting: boolean }[]>`
       select exists(select 1 from pg_stat_activity
         where datname = current_database() and ${pid} = any(pg_blocking_pids(pid))) as waiting
     `;
-    if (row?.waiting === true) return true;
+    if (row?.waiting === true) return;
     await Bun.sleep(10);
   }
-  return false;
+  throw new Error('The update neither finished nor waited for the other edit.');
+}
+
+async function updateWithEditLandingAfterItsRead(docId: string, landing: string, patch: unknown) {
+  const url = process.env['DATABASE_URL'];
+  if (url === undefined) throw new Error('Missing test database.');
+  const pool = postgres(url, { max: 2 });
+  try {
+    const writer = await pool.reserve();
+    await writer`begin`;
+    const [backend] = await writer<{ pid: number }[]>`select pg_backend_pid() as pid`;
+    if (backend === undefined) throw new Error('Missing writer backend.');
+    await writer`lock table "user" in access exclusive mode`;
+    await writer`update doc set content = ${landing}, revision = revision + 1 where id = ${docId}`;
+    const update = Promise.allSettled([updateDoc(workspace.admin, docId, patch)]);
+    await Promise.race([update, waitUntilBlockedBy(pool, backend.pid)]);
+    await writer`commit`;
+    writer.release();
+    return (await update)[0];
+  } finally {
+    await pool.end();
+  }
 }
 
 describe('updateDoc with a section', () => {
@@ -86,32 +107,46 @@ describe('updateDoc with a section', () => {
     ).rejects.toMatchObject({ details: { reason: 'stale_revision' } });
   });
 
-  it('refuses to overwrite an edit that lands between its read and its write', async () => {
+  it('reports a stale baseRevision before it looks for the heading', async () => {
     const doc = await newDoc();
-    const url = process.env['DATABASE_URL'];
-    if (url === undefined) throw new Error('Missing test database.');
-    const pool = postgres(url, { max: 2 });
-    try {
-      const writer = await pool.reserve();
-      await writer`begin`;
-      const [backend] = await writer<{ pid: number }[]>`select pg_backend_pid() as pid`;
-      if (backend === undefined) throw new Error('Missing writer backend.');
-      await writer`update doc set content = 'rewritten', revision = revision + 1 where id = ${doc.id}`;
-      const edit = Promise.allSettled([updateDoc(workspace.admin, doc.id, { section: SECTION })]);
-      const waited = await waitUntilBlockedBy(pool, backend.pid);
-      await writer`commit`;
-      writer.release();
+    await updateDoc(workspace.admin, doc.id, { content: 'rewritten' });
+    await expect(
+      updateDoc(workspace.admin, doc.id, { section: SECTION, baseRevision: doc.revision }),
+    ).rejects.toMatchObject({
+      code: 'conflict',
+      details: { reason: 'stale_revision', revision: doc.revision + 1 },
+    });
+  });
 
-      const [outcome] = await edit;
-      expect(waited).toBe(true);
-      expect(outcome).toMatchObject({
-        status: 'rejected',
-        reason: { code: 'conflict', details: { reason: 'stale_revision' } },
-      });
-      expect((await getDoc(workspace.admin, doc.id)).doc.content).toBe('rewritten');
-    } finally {
-      await pool.end();
-    }
+  it('saves a section sent with the current baseRevision', async () => {
+    const doc = await newDoc();
+    const { doc: saved } = await updateDoc(workspace.admin, doc.id, {
+      section: SECTION,
+      baseRevision: doc.revision,
+    });
+    expect(saved).toMatchObject({ content: EDITED, revision: doc.revision + 1 });
+  });
+
+  it.each([
+    ['no baseRevision', undefined],
+    ['the baseRevision it was built on', 1],
+    ['the baseRevision of the edit still landing', 2],
+  ])('keeps an edit that lands between its read and its write, given %s', async (_name, base) => {
+    const doc = await newDoc();
+    const landing = BODY.replace('tail', 'tail edited elsewhere');
+    const outcome = await updateWithEditLandingAfterItsRead(doc.id, landing, {
+      section: SECTION,
+      ...(base === undefined ? {} : { baseRevision: base }),
+    });
+
+    expect(outcome).toMatchObject({
+      status: 'rejected',
+      reason: { code: 'conflict', details: { reason: 'stale_revision' } },
+    });
+    expect((await getDoc(workspace.admin, doc.id)).doc).toMatchObject({
+      content: landing,
+      revision: 2,
+    });
   });
 
   it('writes nothing for a missing, repeated or malformed heading', async () => {
