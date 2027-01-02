@@ -246,6 +246,30 @@ read its files.
 | `comment_on_doc`, `edit_doc_comment`, `delete_doc_comment` | write | |
 | `create_doc_collection` | write | |
 
+`update_doc` takes the whole body as `content`, or one section of a Markdown doc as `section`, never
+both. A section edit saves resending a long document to change one part of it:
+
+```json
+{
+  "doc": "Release notes",
+  "section": {
+    "heading": "## Changelog",
+    "content": "## Changelog\n\n- Added section edits\n",
+    "until": "next_heading"
+  }
+}
+```
+
+- `heading` is the heading line as written, `#` marks included. A `#` line inside a code block, a
+  list or a quote is not a heading. No match, or more than one, is an error and nothing is saved.
+- `content` takes the place of the whole section, so include the heading line to keep it.
+- `until` is `next_heading` by default, which stops before the next heading of the same or a higher
+  level. `end` replaces everything down to the end of the document.
+
+Every character outside the section stays as it was. When another heading follows, a blank line is
+added before it if `content` does not already end with one. If someone else saves the doc at the same
+moment the call fails with `conflict`, so read the doc again and retry.
+
 ### Views
 
 | Tool | Scope | Does |
